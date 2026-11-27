@@ -110,3 +110,14 @@ export * from "./plugin-submissions.ts";
 export type * from "./plugin-ui.ts";
 export type * from "./plugin-tree.ts";
 export * from "./plugin-agents.ts";
+// Pedagogy v2 (opt-in, owner 2026-11-27 — docs/pedagogy-upgrade-plan.md):
+// pure, browser-safe algorithms over plain data.
+export * from "./dag-utils.ts";
+export * from "./candidate-dag.ts";
+export * from "./frontier-search.ts";
+export * from "./fsrs.ts";
+export * from "./mastery-overlay.ts";
+export * from "./detour-stack.ts";
+export * from "./retrieval-ladder.ts";
+export * from "./source-cache.ts";
+export * from "./source-claims.ts";

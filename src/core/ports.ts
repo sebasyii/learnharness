@@ -28,6 +28,9 @@ import type {
 	CoverageEntry,
 	SessionCheckpoint,
 	SideChatThread,
+	PedagogyState,
+	MasteryOverlay,
+	SourceCache,
 	TurnUsage,
 	NotesSource,
 } from "./contracts.ts";
@@ -95,6 +98,10 @@ export interface ChatStore {
 	 *  side-chat service announces its own changes. Not conversation
 	 *  activity — updatedAt stays put. */
 	updateSideChats(id: string, update: (threads: SideChatThread[]) => SideChatThread[]): SideChatThread[] | null;
+	/** Read-modify-write the pedagogy v2 state in one synchronous section
+	 *  (same discipline as updateSideChats). Returning undefined clears it.
+	 *  Null when the chat is unknown. Silent; not conversation activity. */
+	updatePedagogy(id: string, update: (state: PedagogyState | undefined) => PedagogyState | undefined): PedagogyState | null;
 }
 
 // ─── GraphStore — the append-only evidence ledgers (data/graph) ──────────────
@@ -283,3 +290,22 @@ export interface AuthStore {
 	deleteAuthVar(name: string): void;
 }
 
+
+// ─── Pedagogy v2 stores (opt-in, owner 2026-11-27) ──────────────────────────
+
+/** The FSRS mastery overlay (data/mastery-overlay.json), keyed by
+ *  knowledge-graph proposition id. Separate from the graph ledgers. */
+export interface MasteryStore {
+	read(): MasteryOverlay;
+	/** Read-modify-write in one synchronous section; returns the stored overlay. */
+	update(fn: (overlay: MasteryOverlay) => MasteryOverlay): MasteryOverlay;
+}
+
+/** Per-session curated sources (data/sources/<chatId>/). */
+export interface SourceCacheStore {
+	read(chatId: string): SourceCache;
+	/** Replace the cache and regenerate RESOURCES.md beside it. */
+	write(chatId: string, cache: SourceCache, resourcesMarkdown: string): void;
+	/** Remove a session's folder (session deletion). */
+	delete(chatId: string): void;
+}

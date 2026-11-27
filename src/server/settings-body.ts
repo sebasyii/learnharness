@@ -218,6 +218,14 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 		}
 		settings.graphTools = graphTools.enabled === undefined ? {} : { enabled: graphTools.enabled };
 	}
+	if (raw.pedagogyV2 !== undefined) {
+		const pedagogyV2 = asRecord(raw.pedagogyV2);
+		if (!pedagogyV2) return { ok: false, error: "pedagogyV2 must be an object" };
+		if (pedagogyV2.enabled !== undefined && typeof pedagogyV2.enabled !== "boolean") {
+			return { ok: false, error: "pedagogyV2.enabled must be a boolean" };
+		}
+		settings.pedagogyV2 = pedagogyV2.enabled === undefined ? {} : { enabled: pedagogyV2.enabled };
+	}
 	if (raw.fileAccess !== undefined) {
 		const parsed = parseFileAccessSettings(raw.fileAccess);
 		if (!parsed.ok) return parsed;

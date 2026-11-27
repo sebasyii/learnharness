@@ -32,6 +32,10 @@ export const PATHS = {
 	/** Debug artifacts (env-gated): data/debug/provider-events/<chatId>.jsonl
 	 * raw provider stream recordings (src/agent/provider-events.ts). */
 	debug: path.join(/* turbopackIgnore: true */ DATA_ROOT, "debug"),
+	/** Pedagogy v2: the FSRS mastery overlay, keyed by proposition id. */
+	masteryOverlay: path.join(/* turbopackIgnore: true */ DATA_ROOT, "mastery-overlay.json"),
+	/** Pedagogy v2: curated sources, one folder per session. */
+	sources: path.join(/* turbopackIgnore: true */ DATA_ROOT, "sources"),
 } as const;
 
 // ─── Models ────────────────────────────────────────────────────────────────

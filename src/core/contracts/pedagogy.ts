@@ -211,3 +211,21 @@ export const SOURCE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // ─── plan frontier feedback ──────────────────────────────────────────────────
 
 export type PlanFeedbackAction = "already-know" | "go-deeper" | "skip";
+
+// ─── the session's pedagogy state (ChatRecord.pedagogy) ──────────────────────
+
+/** A frontier action's lasting mark on a plan node. */
+export type PlanNodeMark = "Held" | "Skipped";
+
+/** Present only on sessions created while pedagogy v2 was enabled — the
+ *  stamp (owner, 2026-11-27): the flow never changes mid-session. */
+export interface PedagogyState {
+	v2: true;
+	intake?: IntakeState;
+	/** The DetourStack (teaching prerequisites, practice repairs). */
+	detours?: DetourFrame[];
+	/** Frontier actions on plan nodes (Already Know → Held, Skip → Skipped). */
+	nodeMarks?: Record<string, PlanNodeMark>;
+	/** The plan node whose highlights were last injected (node-sources). */
+	groundedNode?: string;
+}

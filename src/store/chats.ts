@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { PATHS } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import type { ChatStore } from "../core/ports.ts";
-import type { ChatRecord, ChatSettings, ChatSummary, ExtractionRunUsage, ImageSnapshot, PlanTree, SideChatThread, TurnUsage } from "../core/contracts.ts";
+import type { ChatRecord, ChatSettings, ChatSummary, ExtractionRunUsage, ImageSnapshot, PlanTree, SideChatThread, TurnUsage, PedagogyState } from "../core/contracts.ts";
 import { CURRENT_CHAT_VERSION } from "../core/contracts.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { activeProblemOf, danglingQuestionOf } from "../core/native-messages.ts";
@@ -243,6 +243,18 @@ function updateSideChats(id: string, update: (threads: SideChatThread[]) => Side
 	return next;
 }
 
+/** Pedagogy v2 state: one synchronous read-modify-write (silent, like
+ *  updateSideChats — a concurrent turn's saveMessages re-reads the record). */
+function updatePedagogy(id: string, update: (state: PedagogyState | undefined) => PedagogyState | undefined): PedagogyState | null {
+	const record = getChat(id);
+	if (!record) return null;
+	const next = update(record.pedagogy);
+	if (next) record.pedagogy = next;
+	else delete record.pedagogy;
+	writeChat(record);
+	return next ?? null;
+}
+
 export const chatStore: ChatStore = {
 	createChat,
 	getChat,
@@ -256,4 +268,5 @@ export const chatStore: ChatStore = {
 	appendTurnUsage,
 	appendExtractionUsage,
 	updateSideChats,
+	updatePedagogy,
 };

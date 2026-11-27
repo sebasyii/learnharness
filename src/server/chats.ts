@@ -178,6 +178,9 @@ function finishChatRecordDeletion(chatId: string): number {
 		discardChatDeliveries(chatId);
 		clearTurnFailure(chatId);
 		sideChats.stopAll(chatId); // a running side answer has nowhere left to land
+		// Pedagogy v2: the session's curated sources go with it.
+		try { stores.sourceCacheStore.delete(chatId); }
+		catch (error) { console.error(`[chat ${chatId}] source cache removal failed:`, error); }
 	}
 	return jobsRemoved;
 }

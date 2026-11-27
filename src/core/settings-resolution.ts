@@ -88,6 +88,8 @@ export interface EffectiveSettings {
 		/** Prober graph tools (wave 7): passthrough delta as stored —
 		 * absent/undefined enabled = ON; consumers use graphToolsEnabled. */
 		graphTools: { enabled?: boolean };
+		/** Pedagogy v2 (opt-in): absent/undefined enabled = OFF; consumers use pedagogyV2Enabled. */
+		pedagogyV2: { enabled?: boolean };
 	};
 	/** The resolved strong/cheap/vision slots: each tier's concrete model or
 	 *  NULL when the tier holds no model (no factory floor — BYOK all the
@@ -208,6 +210,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			prompts: agent.prompts ?? {},
 			search: agent.search ?? {},
 			graphTools: agent.graphTools ?? {},
+			pedagogyV2: agent.pedagogyV2 ?? {},
 		},
 		models: {
 			strong: resolveSlot(modelsSection.strong),
@@ -292,3 +295,9 @@ export function graphToolsEnabled(effective: {
 }
 
 
+
+/** Pedagogy v2 (opt-in, owner 2026-11-27): OFF unless explicitly enabled.
+ *  Read at session creation only — the session record carries the stamp. */
+export function pedagogyV2Enabled(effective: { agent: { pedagogyV2: { enabled?: boolean } } }): boolean {
+	return effective.agent.pedagogyV2.enabled === true;
+}

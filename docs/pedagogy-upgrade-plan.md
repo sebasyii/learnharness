@@ -1,6 +1,6 @@
 # Pedagogy upgrade — audit and implementation plan
 
-*Status: **draft, awaiting owner approval.** No code has been changed. Every item marked **OPEN** is a design decision that has not been made; it will not be guessed.*
+*Status: **approved** (owner, 2026-11-27). All design decisions are recorded in §4.*
 
 ## 1. What the audit found
 
@@ -83,7 +83,7 @@ These are documented, owner-locked rules the brief would overturn. Each needs an
 
 One commit series per phase, each green on tests/lint/typecheck: **A** core + tests → **B** ports/stores/record fields + settings toggle → **C** agent/server wiring + prompt fragments (wording shown for approval before commit) → **D** UI → **E** docs (`architecture.md`, prompts README; methodology per Q15).
 
-Which open decisions gate which phase: **A** needs Q6 (FSRS) and Q13 (siblings); **B** needs Q7 (cache location/TTL); **C** needs Q8–Q12; **D** needs Q14; **E** needs Q15.
+All decisions are recorded in §4.
 
 ## 3. Baseline
 
@@ -99,17 +99,16 @@ Which open decisions gate which phase: **A** needs Q6 (FSRS) and Q13 (siblings);
 - **Q4 Curation — Exa only; model-written queries.** The intake model calls `curate_sources` with its queries (primary docs/publications plus pitfalls/contrast cases); the server runs them on Exa with highlights. No Exa key → curation is skipped with an honest note, the candidate DAG is built ungrounded, and every factual claim renders Unverified.
 - **Q5 Citations — explicit both ways.** Cited claims end with `[src:s1,s3]`; factual claims from model memory end with `[unverified]`. `chat.tsx` renders source chips and an **Unverified** badge; unmarked prose (motivation, transitions, questions) gets no badge. Markers stay on the wire so the model sees its own history.
 
-### 4.2 Still open
+### 4.2 Decided (owner, 2026-11-27, second round)
 
-Still to decide before phase C/D (will be asked before that work starts, not guessed):
-
-- **Q6** FSRS version and weights (FSRS-4.5 default 17 weights vs FSRS-5/6).
-- **Q7** Source-cache location and TTL value; whether the cache is per-session or shared across sessions by query.
-- **Q8** TwoTier pass rule: MCQ verdict alone, or MCQ + model judgment of the "why".
-- **Q9** Productive Failure: structurally enforced (teach checks on a milestone refused until an attempt exists) or doctrine-only; and whether attempts are re-injected as a marker or left in the transcript.
-- **Q10** Self-explanation: does any non-empty sentence unlock step N+1 client-side, or does the model judge each explanation (one inference per step)?
-- **Q11** DetourStack "verified": which evidence permits a pop (a correct `check` tagged X after the push?), and whether practice sessions (Certain+wrong repair) use the same stack.
-- **Q12** Practice: what counts as "wrong" for Certain+wrong (any wrong claim vs. `missClass: structural` vs. outcome ≠ `solved`); which submission's confidence counts; how `Recognition` is posed in free-text practice.
-- **Q13** "Siblings" for interleaving in the proposition graph (co-premises of a chain? shared conclusion?).
-- **Q14** Frontier actions' exact effects: Already Know (overlay `Imported`? prune node?), Go Deeper (what changes?), Skip (remove from plan?).
-- **Q15** Whether `docs/teaching-methodology.md` (owner theory) is amended, or the new behaviour is documented as an experiment elsewhere.
+- **Q6 FSRS — FSRS-4.5 with the 17 published default weights**, fixed decay −0.5, `R = (1 + 19/81 · t/S)^−0.5`. No optimizer.
+- **Q7 Source cache — per session, 7-day TTL**: `data/sources/<chatId>/sources.json` + `RESOURCES.md`; deleting the session deletes the folder.
+- **Q8 Probe grading — model records, verdict floor.** Probes use the quiz dock (TwoTier requires the thinking "why"). The model calls `record_probe(outcome, misconception?)`; a wrong MCQ pick is always Fail (server-enforced); a right pick is Pass unless the model judges the why wrong.
+- **Q9 Productive Failure — tool-enforced + marker.** New `attempt` question type (free text). A `check` on a milestone node is refused until an answered `attempt` exists for it (at most 2 attempts). The server then appends an `attempts` marker quoting them; the teacher fragment requires contrasting them with the canonical concept.
+- **Q10 Self-explanation — client unlock, model reviews.** `worked_example` question tool with steps committed up front; any non-empty sentence unlocks the next step in the dock without inference; all explanations return as the tool result and the teacher repairs wrong whys.
+- **Q11 Detour pop — correct check on X.** `detour_end` is refused until a `check` tagged X, posed after the push, was answered correctly. While a detour is open, teach questions must target the top frame's node. Pop returns B and tells the teacher to resume it.
+- **Q12a Calibration — first claim, judged at conclude.** The 3-state selector is required on every practice submission; `conclude` gains `firstClaimCorrect` and `firstClaimMessageId`; calibration pairs that claim's confidence with its correctness (Certain+wrong → Misconception + stability reset + repair frame; Guessing+right → grade Hard).
+- **Q12b Ladder and repair — tier field + repair frame.** `problem` gains required `tier`; CuedRecall = statement includes a cue; Recognition = statement lists labelled options. After a failed conclude, the next pose on that target must be one tier lower (server-enforced). Certain+wrong pushes a practice detour frame `{target, kind: self-explanation}`; the next problem must be a self-explanation demand on that target; the frame pops when it concludes solved.
+- **Q13 Siblings — co-premises + shared conclusion.** Other premises of any chain where P is a premise, plus other propositions concluded from any of P's premises; ranked by lowest retrievability, then id.
+- **Q14 Frontier actions — held / expand / drop.** Already Know: node marked Held for the session; linked propositions get an `Imported` overlay entry if they have none; teacher told to skip it (one quick check allowed). Go Deeper: teacher told to expand the node into finer sub-nodes via `plan_init`. Skip: node marked Skipped; teacher removes it unless something depends on it, then says why.
+- **Q15 Docs — separate experiment doc.** `teaching-methodology.md` untouched; this plan becomes `docs/pedagogy-v2.md` at the end, with pointers from `architecture.md` and the prompts README.

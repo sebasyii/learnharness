@@ -1,0 +1,115 @@
+# Pedagogy upgrade — audit and implementation plan
+
+*Status: **draft, awaiting owner approval.** No code has been changed. Every item marked **OPEN** is a design decision that has not been made; it will not be guessed.*
+
+## 1. What the audit found
+
+### 1.1 What already exists (and overlaps the brief)
+
+| Brief item | What the repo already does | Where |
+| --- | --- | --- |
+| Adaptive probing | A **prober** agent with binary-search *doctrine* (prompt only, no algorithm); ends with `probe_done` (free-form strand assessment) which queues the teacher handoff | `src/agent/prompts/prober/10-probe-doctrine.md`, `src/agent/tools/probe.ts`, `src/core/contracts/probe.ts` |
+| Plan DAG | Teacher writes a Mermaid DAG via `plan_init`; `createTree` already rejects cycles, self-loops, duplicate edges, unknown endpoints (it **rejects**, it does not repair) | `src/agent/tools/plan.ts`, `src/core/plan-tree.ts` |
+| Predict before teach | Teach `quiz`/`explain` carry `type: "predict" \| "check"`; predictions arrive open, before the step | `src/agent/prompts/teacher/28-predictions.md` |
+| Detours | Doctrine only ("re-call `plan_init`, build the missing ground"); nothing structural | `teacher/10-planning.md` |
+| Confidence | Teach/probe **quiz** answers carry a 0–100 slider (owner design, 2026-10-01). Practice submissions carry none | `src/core/question-core.ts`, `components/question-dock.tsx`, `components/confidence-rail.tsx` |
+| Interleaving, retests, hint ladder, miss classes | Practice **doctrine** (prompt only). `conclude` records `outcome`, `rung` (R0–R5), `missClass` (incl. `structural` = misconception), `retest` | `src/agent/prompts/practice/10-doctrine.md`, `src/agent/tools/practice.ts` |
+| Practice targets | `problem.target` already carries **graph proposition ids** (`n_…`) — "the mastery-trace contract" | `src/agent/tools/practice.ts` |
+| Web sources | Search port with Tavily/Brave/**Exa**/Firecrawl/Ollama adapters; Exa requests `highlights` but the port flattens them into one ≤500-char `snippet`. Used only by the background `research` job | `src/server/search.ts`, `src/core/search.ts`, `src/agent/tools/web.ts` |
+| "Clean context" | The compaction cut (`toLlmMessages`) already replaces history before a marker with a summary — the exact mechanism a SessionBrief seam needs | `src/core/native-messages.ts` |
+| "Citations" | Existing `citations.ts` is *learner quotes of tutor text*, not source citations. No source-citation concept exists | `src/core/citations.ts` |
+
+### 1.2 Where the brief collides with recorded owner decisions
+
+These are documented, owner-locked rules the brief would overturn. Each needs an explicit ruling (see §4).
+
+1. **"The graph records objective propositions … not learner understanding levels"** (architecture.md). The brief keeps the graph untouched and adds a *separate* overlay, which is compatible — but:
+2. **"Practice outcomes are session evidence, not graph mastery … practice sessions write nothing"** (architecture.md, `chat-handler.ts` onFinish). The FSRS overlay written from practice reverses this.
+3. **Prober doctrine** is "owner theory" (teaching-methodology.md §10.1). Replacing conversational probing with a server-driven graph search replaces that doctrine.
+4. **Confidence is a 0–100 slider** on quizzes. The brief adds a separate 3-state selector on *practice* submissions; two confidence vocabularies would coexist.
+5. **Plan node ids are session-local slugs** chosen by the teacher; graph ids (`n_…`) are global and created post-hoc by extraction. An FSRS overlay "keyed by proposition/node ID" must pick one namespace — they do not map onto each other today.
+
+### 1.3 Layer constraints that shape the design
+
+- `src/core/` may not import agent/server/store (ESLint `import/no-restricted-paths`). All new algorithms live there as pure functions over plain data; storage arrives through new ports in `src/core/ports.ts`.
+- `src/agent/` may not import server/store: new tools receive closures (`ctx`) from `chat-handler.ts`, exactly like `planTools` / `practiceTools`.
+- `components/` may import **only** `@/src/core` (the barrel). Anything the UI needs (types, status derivations, citation parsing) must be exported from `src/core/index.ts` and be browser-safe (no `node:` imports).
+- Agents are rebuilt per turn from the record; all new session state (intake, detour stack) must therefore live in `ChatRecord` and be derived deterministically.
+
+## 2. Proposed architecture (pending §4 decisions)
+
+### 2.1 New pure core modules (`src/core/`, all browser-safe unless noted)
+
+| File | Contents |
+| --- | --- |
+| `contracts/pedagogy.ts` | Types: `MasteryBar`, `TransferAnchor`, `CandidateNode` (`id`, `title`, `summary`, `milestone: boolean`, `contrastCase?`, `sourceIds[]`), `CandidateDag`, `NodeKnowledge` (`Unknown \| Held \| LikelyHeld \| Missing \| Blocked`), `ProbeKind` (`TwoTier \| Prediction \| SpotTheFlaw`), `IntakeState`, `SessionBrief`, `RetrievalTier`, `MasterySource`, `FsrsState`, `MasteryEntry`, `Confidence3`, `DetourFrame`, `SourceRecord` |
+| `candidate-dag.ts` | `validateCandidateDag(raw) → { dag, repairs[], problems[] }`: unique ids, drop dangling edges, deterministic cycle repair (drop the edge that closes a cycle, in input order — reusing `plan-tree.ts` cycle logic, to be exported), size bound 10–15, every milestone has a `contrastCase`, reachability (every node reaches the goal sink; unreachable nodes are pruned and reported) |
+| `frontier-search.ts` | `selectProbeNode(dag, states)` — among `Unknown` nodes maximise `min(unknownAncestors, unknownDescendants)`, tie-break by larger sum, then topological order, then id (fully deterministic). `applyProbeOutcome(dag, states, nodeId, Pass\|Fail)` — Pass: node `Held`, `Unknown` ancestors `LikelyHeld`; Fail: node `Missing`, `Unknown` descendants `Blocked`. `frontierLocked(states, turns, maxTurns)`. `compileSessionBrief(...)` |
+| `fsrs.ts` | FSRS scheduler math (version/weights **OPEN**, §4): `retrievability(state, now)`, `review(state, grade, now)`, initial state per grade |
+| `mastery-overlay.ts` | Pure overlay transforms: `recordReview(entry, {grade, tier, source, at})` (monotonic `highestRetrievalTier`), `resetStability(entry)` for misconceptions, `planningAction(entry, now) → prune \| warmup \| include` with the brief's thresholds (`R ≥ 0.85` + FreeRecall → prune; `0.60 ≤ R < 0.85` → 1-turn warm-up; `R < 0.60` or `Imported`-only → include) |
+| `detour-stack.ts` | `push(stack, {resume: B, prerequisite: X, pushedAt})`, `canPop(stack, verified)`, `pop(stack) → {stack, resume}`; invariants: no duplicate frames, no self-detour, bounded depth |
+| `retrieval-ladder.ts` | `nextTier(tier, failed)` FreeRecall → CuedRecall → Recognition; `masteredBy(tier, assisted)` (only unassisted FreeRecall); `calibrate(confidence, correct) → {grade, misconception}` (Certain+wrong → misconception + reset; Guessing+right → `Hard`); `selectInterleaved(target, graph, overlay, now)` → target + 1–2 siblings + 1 overdue (`R < 0.85`) |
+| `source-cache.ts` | TTL freshness, `renderResourcesMarkdown(sources)`, `highlightsForNode(sources, node)` |
+| `source-claims.ts` | Parse the Q5 markers (`[src:s1,s3]`, `[unverified]`) in teacher prose into segments `{text, sourceIds} \| {text, unverified: true} \| {text}` for `chat.tsx` (the wire keeps markers verbatim) |
+
+### 2.2 Ports, stores, record fields
+
+- `src/core/ports.ts`: `MasteryStore` (`read()`, `upsert(id, entry)`), `SourceCacheStore` (`read(chatId)`, `write(chatId, sources)`, `writeResources(chatId, markdown)`).
+- `src/store/mastery-overlay.ts` (version-stamped JSON via `atomic-write.ts`), `src/store/source-cache.ts`; wired in `src/server/stores.ts`; paths added to `config.ts` (`PATHS`).
+- `ChatRecord` (`contracts/chat.ts`): optional `intake?: IntakeState`, `detours?: DetourFrame[]`. Optional fields read absent on old records; whether this needs a `CURRENT_CHAT_VERSION` bump will be checked against `tests/golden-fixtures.test.ts`.
+- New custom markers (`native-messages.ts`): `session-brief` (a **context cut** for teacher turns, reusing the compaction-cut path in `toLlmMessages` so probing transcripts never reach the teacher while the UI still shows them), `node-sources` (highlights for the active node), `plan-feedback` (frontier-view actions).
+
+### 2.3 Agent and server wiring
+
+- **Intake (under the Q1 toggle, server-driven per Q3):** tools `frame_goal` (records MasteryBar + TransferAnchors gathered via `ask_user_question`), `curate_sources`, `propose_candidate_dag` (validated + repaired by core; hidden from the learner), `next_probe` (server chooses the node with `selectProbeNode` and the probe kind), a probe question tool for `TwoTier` / `Prediction` / `SpotTheFlaw` rendered through the existing quiz dock, and outcome recording → `applyProbeOutcome`. When `frontierLocked`, the server compiles the `SessionBrief`, appends the `session-brief` marker and queues the existing handoff steer.
+- **CurateSources (Q4):** a synchronous `curate_sources({queries})` tool (bounded timeout; failure degrades to "no sources", never blocks) calling a new `exaCurate` method in `src/server/search.ts` that reuses the Exa key/request shape but keeps the full highlight array (the existing `exaProvider` stays unchanged for `research`). Absent Exa key → the tool is still registered but returns an honest "curation unavailable" result. Cache + `RESOURCES.md` through `SourceCacheStore`.
+- **Teacher grounding:** when the derived current plan node changes, inject a `node-sources` marker with only that node's highlights (append-only, cache-friendly — not a per-turn system-prompt rewrite). New prompt fragment `teacher/35-sources.md` defines the citation marker contract.
+- **Productive Failure, Self-Explanation, DetourStack** (enforcement level OPEN): teach-quiz node gate, a `worked_example` step-gated question tool, and `detour_start` / `detour_end` tools backed by `detour-stack.ts` (inserting X with an `X → B` edge via `createTree`; teach-quiz `nodeId` constrained to the top frame while a detour is open).
+- **Practice:** `problem` gains `tier`; `conclude` triggers a deterministic overlay update for `target` ids (grade from outcome + rung + confidence via `calibrate`); a `practice-queue` marker from `selectInterleaved` is injected at session start and after each conclude.
+- `chat-handler.ts`: construct the new tool contexts, pass the stores, write the overlay on settle for practice, and honour the feature gate (Q1).
+
+### 2.4 UI (`components/`)
+
+- `plan-block.tsx` (`PlanPopup`): node knowledge styling (Held / LikelyHeld / Missing / Blocked / Unknown), per-node **Already Know / Go Deeper / Skip** actions posting a new `plan-feedback` input event through the existing `POST /api/chat`, and an active-detour banner.
+- `chat.tsx` / `md-blocks.tsx`: source chips for cited claims, an **Unverified** badge for uncited claims.
+- `practice-dock.tsx`: 3-state confidence toggle (**Guessing / Unsure / Certain**) sent with the thinking submission; shown on `ThinkingCard`.
+- Before touching `app/` or components, read the relevant guide in `node_modules/next/dist/docs/` (AGENTS.md).
+
+### 2.5 Tests (deterministic, no network)
+
+`tests/candidate-dag.test.ts`, `frontier-search.test.ts`, `fsrs.test.ts` (reference values from the chosen FSRS spec), `mastery-overlay.test.ts`, `detour-stack.test.ts`, `retrieval-ladder.test.ts`, `source-cache.test.ts`, `source-claims.test.ts`, store round-trips, an Exa curation adapter test with a stubbed `fetch` (pattern of `tests/exa-integration.test.ts`), and faux-engine flow tests for intake → brief → teacher and practice → overlay (pattern of `tests/chat-flow.test.ts`, `tests/practice-flow.test.ts`). `npm test`, `npm run lint` and `npm run typecheck` gate every phase.
+
+### 2.6 Delivery order
+
+One commit series per phase, each green on tests/lint/typecheck: **A** core + tests → **B** ports/stores/record fields + settings toggle → **C** agent/server wiring + prompt fragments (wording shown for approval before commit) → **D** UI → **E** docs (`architecture.md`, prompts README; methodology per Q15).
+
+Which open decisions gate which phase: **A** needs Q6 (FSRS) and Q13 (siblings); **B** needs Q7 (cache location/TTL); **C** needs Q8–Q12; **D** needs Q14; **E** needs Q15.
+
+## 3. Baseline
+
+`npm ci` + `npm test` on the untouched branch: see the session report for the result.
+
+## 4. Decisions
+
+### 4.1 Decided (owner, 2026-11-27)
+
+- **Q1 Gating — opt-in setting.** A new settings toggle (name to be confirmed with the settings schema work; working name `agent.pedagogyV2`). Off = today's behaviour unchanged and still pinned by the existing tests. On = the new intake, SessionBrief, overlay, Productive Failure, DetourStack and practice ladder. Every new tool, prompt fragment and marker is registered only when the toggle is on.
+- **Q2 Overlay key — graph proposition ids (`n_…`).** Practice writes the overlay directly from `problem.target`. Candidate-DAG and plan nodes carry optional `propositionIds` that the model sets through the graph readers; teaching writes and planning-time pruning apply only to linked nodes. Unlinked nodes are always `include`.
+- **Q3 Intake loop — server-driven.** The model calls `next_probe`; the server picks the node with `selectProbeNode`, fixes the probe kind, and refuses a probe on any other node. Outcomes are recorded through a tool. When `frontierLocked` (or after the probe cap), the server compiles the `SessionBrief`, appends the `session-brief` cut marker and queues the handoff. Under the toggle the intake agent has no `probe_done`.
+- **Q4 Curation — Exa only; model-written queries.** The intake model calls `curate_sources` with its queries (primary docs/publications plus pitfalls/contrast cases); the server runs them on Exa with highlights. No Exa key → curation is skipped with an honest note, the candidate DAG is built ungrounded, and every factual claim renders Unverified.
+- **Q5 Citations — explicit both ways.** Cited claims end with `[src:s1,s3]`; factual claims from model memory end with `[unverified]`. `chat.tsx` renders source chips and an **Unverified** badge; unmarked prose (motivation, transitions, questions) gets no badge. Markers stay on the wire so the model sees its own history.
+
+### 4.2 Still open
+
+Still to decide before phase C/D (will be asked before that work starts, not guessed):
+
+- **Q6** FSRS version and weights (FSRS-4.5 default 17 weights vs FSRS-5/6).
+- **Q7** Source-cache location and TTL value; whether the cache is per-session or shared across sessions by query.
+- **Q8** TwoTier pass rule: MCQ verdict alone, or MCQ + model judgment of the "why".
+- **Q9** Productive Failure: structurally enforced (teach checks on a milestone refused until an attempt exists) or doctrine-only; and whether attempts are re-injected as a marker or left in the transcript.
+- **Q10** Self-explanation: does any non-empty sentence unlock step N+1 client-side, or does the model judge each explanation (one inference per step)?
+- **Q11** DetourStack "verified": which evidence permits a pop (a correct `check` tagged X after the push?), and whether practice sessions (Certain+wrong repair) use the same stack.
+- **Q12** Practice: what counts as "wrong" for Certain+wrong (any wrong claim vs. `missClass: structural` vs. outcome ≠ `solved`); which submission's confidence counts; how `Recognition` is posed in free-text practice.
+- **Q13** "Siblings" for interleaving in the proposition graph (co-premises of a chain? shared conclusion?).
+- **Q14** Frontier actions' exact effects: Already Know (overlay `Imported`? prune node?), Go Deeper (what changes?), Skip (remove from plan?).
+- **Q15** Whether `docs/teaching-methodology.md` (owner theory) is amended, or the new behaviour is documented as an experiment elsewhere.

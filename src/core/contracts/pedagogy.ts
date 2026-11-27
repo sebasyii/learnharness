@@ -239,4 +239,11 @@ export interface PedagogyState {
 	nodeMarks?: Record<string, PlanNodeMark>;
 	/** The plan node whose highlights were last injected (node-sources). */
 	groundedNode?: string;
+	/** Plan-node metadata from the latest plan_init: proposition links (the
+	 *  overlay key) and milestones (Productive Failure gate). */
+	plan?: { links: Record<string, string[]>; milestones: string[] };
+	/** The teacher's verdicts on free-recall checks, by tool call id. */
+	recallVerdicts?: Record<string, boolean>;
+	/** Quiz checks already written to the mastery overlay (call ids). */
+	gradedChecks?: string[];
 }

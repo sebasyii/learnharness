@@ -28,6 +28,7 @@ import { healToolRecord } from "./tools/heal.ts";
 import type { GraphStore } from "../core/ports.ts";
 
 import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
+import { questionGate, teacherV2Tools, type TeacherV2Context } from "./tools/teacher-v2.ts";
 
 export { jobTools };
 export type { ProbeDoneContext } from "./tools/probe.ts";
@@ -220,7 +221,7 @@ export const probeQuizTool: AgentTool<typeof probeQuizInputSchema> = {
 /** The teacher's free-recall variant (nodeId-validated, same seam as the
  *  teach quiz — phases/plan recognize BOTH tool names). */
 export function teachExplainToolFor(
-	ctx: Pick<PlanToolContext, "chatId" | "chatStore">,
+	ctx: Pick<PlanToolContext, "chatId" | "chatStore"> & { v2?: TeacherV2Context },
 ): AgentTool<typeof explainInputObject> {
 	return {
 		name: "explain",
@@ -233,6 +234,8 @@ export function teachExplainToolFor(
 			const problems = [...explainInputProblems(input)];
 			const nodeIdProblemText = nodeIdProblem(ctx, input.nodeId);
 			if (nodeIdProblemText) problems.push(nodeIdProblemText);
+			const gate = ctx.v2 && !nodeIdProblemText ? questionGate(ctx.v2, input) : null;
+			if (gate) problems.push(gate);
 			if (problems.length > 0) return invalidInputResult("explain", problems);
 			return questionResult();
 		},
@@ -373,7 +376,7 @@ function nodeIdProblem(ctx: Pick<PlanToolContext, "chatId" | "chatStore">, nodeI
  *  nodeId is REQUIRED (owner ruling 2026-09-26): the untagged ad-hoc quiz is
  *  gone — off-map checks route through ask_user_question, and the teach
  *  seam (first tagged quiz) is structurally guaranteed. */
-export function teachQuizToolFor(ctx: Pick<PlanToolContext, "chatId" | "chatStore">): AgentTool<typeof quizInputObject> {
+export function teachQuizToolFor(ctx: Pick<PlanToolContext, "chatId" | "chatStore"> & { v2?: TeacherV2Context }): AgentTool<typeof quizInputObject> {
 	return {
 		name: "quiz",
 		label: "quiz",
@@ -385,6 +388,8 @@ export function teachQuizToolFor(ctx: Pick<PlanToolContext, "chatId" | "chatStor
 			const problems = [...quizInputProblems(input)];
 			const nodeIdProblemText = nodeIdProblem(ctx, input.nodeId);
 			if (nodeIdProblemText) problems.push(nodeIdProblemText);
+			const gate = ctx.v2 && !nodeIdProblemText ? questionGate(ctx.v2, input) : null;
+			if (gate) problems.push(gate);
 			if (problems.length > 0) return invalidInputResult("quiz", problems);
 			return questionResult();
 		},
@@ -401,6 +406,8 @@ export interface TeacherToolContext extends PlanToolContext {
 	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput | PdfInput) => void;
 	/** Retained search-status seam; research dispatch is available keylessly. */
 	searchAvailable?: () => boolean;
+	/** Pedagogy v2 (stamped sessions only): the v2 tools and question gates. */
+	v2?: TeacherV2Context;
 }
 
 /**
@@ -463,6 +470,9 @@ export function createTeacherTools(
 			show_image: createShowImageTool(ctx),
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
+			// Pedagogy v2: attempt / worked_example / detours / judge_recall
+			// and the link-aware plan_init (replacing the base one).
+			...(ctx.v2 ? teacherV2Tools(ctx.v2, planTools(ctx).plan_init) : {}),
 		},
 		withoutMechanics(enabled),
 		),

@@ -56,6 +56,9 @@ export const QUESTION_TOOLS = [
 	"ask_user_question",
 	"explain",
 	"recall",
+	// Pedagogy v2 (owner, 2026-11-27): ask-shaped (free text, ungraded).
+	"attempt",
+	"worked_example",
 ] as const;
 
 /** The tool→kind map (the dock's own fold, named once — the dismissal

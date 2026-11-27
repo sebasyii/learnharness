@@ -40,7 +40,9 @@ import {
 	danglingQuestionOf,
 	newAnswerResult,
 	newNextMessage,
+	newPlanFeedbackMessage,
 	newProblemDismissedMarker,
+	hasUnresolvedQuestion,
 	newThinkingMessage,
 	newUserMessage,
 	newMessageId,
@@ -49,6 +51,8 @@ import {
 	pendingProblemDismissalOf,
 } from "./native-messages.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
+import { CONFIDENCE_LEVELS, type Confidence3, type PlanFeedbackAction } from "./contracts/pedagogy.ts";
+import { submissionsFor } from "./pedagogy-transcript.ts";
 import { isPluginQuestionJson, type JsonValue, type PluginQuestionOccurrence } from "./plugin-questions.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
 
@@ -71,7 +75,9 @@ export type ChatInput =
 	 *  thinking on the ACTIVE problem — one lane (owner 2026-10-05):
 	 *  whether it claims an answer is read from the text. One
 	 *  problem may carry many submissions; each is its own turn. */
-	| { type: "thinking"; problemCallId: string; text: string; images?: ImageContent[]; occurrence?: PluginSubmissionOccurrence }
+	| { type: "thinking"; problemCallId: string; text: string; images?: ImageContent[]; occurrence?: PluginSubmissionOccurrence; confidence?: Confidence3 }
+	/** Pedagogy v2 frontier action on a plan node (the plan popup). */
+	| { type: "plan-feedback"; nodeId: string; action: PlanFeedbackAction }
 	/** The practice move-on signal (owner round 16): the learner's
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
@@ -278,10 +284,18 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (typeof i.text !== "string" || (!i.text.trim() && !images)) {
 				throw new ChatInputError("thinking input requires non-empty text or images");
 			}
-			return { type: "thinking", problemCallId: i.problemCallId, text: i.text, ...(images ? { images } : {}), ...(occurrence ? { occurrence } : {}) };
+			if (i.confidence !== undefined && !(CONFIDENCE_LEVELS as readonly unknown[]).includes(i.confidence)) {
+				throw new ChatInputError("thinking confidence must be Guessing, Unsure or Certain");
+			}
+			return { type: "thinking", problemCallId: i.problemCallId, text: i.text, ...(images ? { images } : {}), ...(occurrence ? { occurrence } : {}), ...(i.confidence !== undefined ? { confidence: i.confidence as Confidence3 } : {}) };
 		}
 		case "next":
 			return { type: "next" };
+		case "plan-feedback": {
+			if (typeof i.nodeId !== "string" || !i.nodeId) throw new ChatInputError("plan-feedback requires nodeId");
+			if (i.action !== "already-know" && i.action !== "go-deeper" && i.action !== "skip") throw new ChatInputError("plan-feedback action must be already-know, go-deeper or skip");
+			return { type: "plan-feedback", nodeId: i.nodeId, action: i.action };
+		}
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -330,7 +344,17 @@ export function inputAppends(
 				throw new ChatInputError("thinking input targets no active problem");
 			}
 			if (active.pluginProblem) throw new ChatInputError("This problem requires its registered submission editor");
-			return [...dismissalConclusion(record), newThinkingMessage(input.problemCallId, input.text, input.images)];
+			const calibration = input.confidence
+				? { confidence: input.confidence, submission: submissionsFor(record.messages, input.problemCallId).length + 1 }
+				: undefined;
+			return [...dismissalConclusion(record), newThinkingMessage(input.problemCallId, input.text, input.images, calibration)];
+		}
+		case "plan-feedback": {
+			if (record.kind === "practice") throw new ChatInputError("plan-feedback is a teaching-session affordance");
+			const node = (record as { tree?: { nodes: Array<{ id: string; title: string }> } }).tree?.nodes.find((n) => n.id === input.nodeId);
+			if (!node) throw new ChatInputError("plan-feedback targets no node of this session's plan");
+			if (hasUnresolvedQuestion(record.messages)) throw new ChatInputError("Answer the open question before sending plan feedback.");
+			return [...dismissalConclusion(record), newPlanFeedbackMessage(node.id, node.title, input.action)];
 		}
 		case "next": {
 			// Honest 400s, the thinking gate's discipline: the signal is a

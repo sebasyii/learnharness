@@ -37,6 +37,7 @@ import { effectiveSettings, stores } from "./stores.ts";
 import { getPluginAgentContributions, getPluginHost } from "./plugins.ts";
 import { preparePluginQuestionSubmission, reconcilePluginQuestionCompatibility, type QuestionTypeResolver } from "./plugin-questions.ts";
 import { curationSearch, searchAvailable, searchProvider } from "./search.ts";
+import { pedagogyTurnAppends } from "./pedagogy.ts";
 import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblemSubmissionImageChannels, submissionImagePolicyKey } from "./submission-images.ts";
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
@@ -567,6 +568,14 @@ export async function handleChatInput(
 
 	turnClaimed = true;
 
+	// Pedagogy v2 (owner, 2026-11-27): injected context (node highlights,
+	// attempts, the practice queue) rides the input's write-ahead, and the
+	// deterministic overlay/node-mark effects apply once the turn is admitted.
+	if (record.pedagogy?.v2 === true && input.type !== "retry" && input.type !== "retry-question") {
+		try { appends = [...appends, ...pedagogyTurnAppends(stores, record, appends, input)]; }
+		catch (error) { console.error(`[chat ${chatId}] pedagogy turn hook failed:`, error); }
+	}
+
 	// Write-ahead persistence: the input's native appends go on disk BEFORE
 	// the turn starts - the learner's answer is durable the instant the
 	// request arrives, and any remount, second tab, or server crash reads
@@ -772,6 +781,8 @@ export async function handleChatInput(
 						// The registry drop's signal (2026-09-20): no live engine
 						// = no research tool in the teacher's registry.
 						searchAvailable,
+						// Pedagogy v2: the v2 tools and question gates.
+						...(pedagogyV2 ? { v2: { chatId, chatStore: stores.chatStore, mastery: stores.masteryStore } } : {}),
 					},
 					agentOpts,
 				)

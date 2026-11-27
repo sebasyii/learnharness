@@ -498,6 +498,19 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			// UI-only (the ask-style dismissal): the synthesized conclude
 			// pair — which rides the NEXT input — carries the record's face.
 			return;
+		case "node-sources":
+		case "attempts":
+		case "practice-queue":
+			// Pedagogy v2 injected context: model-facing only.
+			return;
+		case "plan-feedback": {
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-plan-feedback", id: `pf_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
 		case "compaction": {
 			// THE MOMENT DIVIDER (owner round 14): minimal centered small
 			// text at the compaction moment — where the user currently is

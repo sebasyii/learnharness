@@ -28,7 +28,7 @@
  */
 
 import { Value } from "typebox/value";
-import type { TSchema } from "typebox";
+import { Type, type TSchema } from "typebox";
 import { quizDisplayInputSchema, askInputSchema, askOptionProblems, quizInputProblems, explainInputProblems, explainDisplayInputSchema, type AskToolInput, type QuizToolInput, type ExplainToolInput } from "./question-core.ts";
 import { healEncodedArguments } from "./argument-heal.ts";
 import { probeDoneInputSchema, type ProbeDoneInput } from "./contracts/probe.ts";
@@ -128,8 +128,35 @@ export function parseQuestionInput(tool: string, input: unknown): QuizToolInput 
 		case "quiz": case "probe": return parseQuizInput(input);
 		case "explain": case "recall": return parseExplainInput(input);
 		case "ask_user_question": return parseAskInput(input);
+		// Pedagogy v2: an attempt is a free-text ask (its nodeId strips);
+		// a worked example displays as an ask whose details are the steps.
+		case "attempt": return parseAskInput(input);
+		case "worked_example": {
+			const worked = parseWorkedExampleInput(input);
+			return worked ? { question: worked.title, details: worked.steps.map((s, i) => `**Step ${i + 1}.** ${s}`).join("\n\n") } : undefined;
+		}
 		default: return undefined;
 	}
+}
+
+/** A worked example's display parse (pedagogy v2): title + 2–8 steps. */
+export function parseWorkedExampleInput(input: unknown): { nodeId?: string; title: string; steps: string[] } | undefined {
+	const raw = healEncodedArguments(input, workedExampleShape) as { nodeId?: unknown; title?: unknown; steps?: unknown } | null;
+	if (!raw || typeof raw !== "object" || typeof raw.title !== "string" || !raw.title.trim() || !Array.isArray(raw.steps)) return undefined;
+	const steps = raw.steps.map((s) => (s && typeof s === "object" && typeof (s as { content?: unknown }).content === "string" ? (s as { content: string }).content : null));
+	if (steps.length < 2 || steps.length > 8 || steps.some((s) => s === null || !s.trim())) return undefined;
+	return { ...(typeof raw.nodeId === "string" ? { nodeId: raw.nodeId } : {}), title: raw.title, steps: steps as string[] };
+}
+
+const workedExampleShape = Type.Object({
+	nodeId: Type.Optional(Type.String()),
+	title: Type.String(),
+	steps: Type.Array(Type.Object({ content: Type.String() })),
+});
+
+/** The text a worked-example answer carries: one "why" per step. */
+export function formatWorkedExampleAnswer(explanations: readonly string[]): string {
+	return explanations.map((why, i) => `Step ${i + 1} — why it works: ${why.trim()}`).join("\n");
 }
 
 /** probe_done parse — the core-owned schema the tool itself declares. */

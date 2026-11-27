@@ -50,7 +50,7 @@ import {
 import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { briefCutIndex, INTAKE_CONCLUDING_TOOLS } from "./pedagogy-transcript.ts";
-import type { SessionBrief } from "./contracts/pedagogy.ts";
+import type { Confidence3, PlanFeedbackAction, SessionBrief } from "./contracts/pedagogy.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
@@ -87,7 +87,12 @@ export interface LhMarkerMessage {
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
-		| "side-question-told";
+		| "side-question-told"
+		// Pedagogy v2 (owner, 2026-11-27):
+		| "plan-feedback"
+		| "node-sources"
+		| "attempts"
+		| "practice-queue";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -375,16 +380,47 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
  *  content label is the single "Your thinking"; `details` keeps the raw
  *  payload for the transcript card. One problem may carry many
  *  submissions. */
-export function newThinkingMessage(problemCallId: string, text: string, images?: readonly ImageContent[]): LhMarkerMessage {
+export function newThinkingMessage(problemCallId: string, text: string, images?: readonly ImageContent[], calibration?: { confidence: Confidence3; submission: number }): LhMarkerMessage {
+	// Pedagogy v2 (owner, 2026-11-27): the label carries the submission
+	// number and the learner's confidence, so conclude can name the first
+	// claim (the model never sees record ids).
+	const label = calibration ? `${THINKING_LABEL} (submission ${calibration.submission}, confidence: ${calibration.confidence})` : THINKING_LABEL;
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "practice-thinking",
-		content: `${THINKING_LABEL}:\n${text}`,
+		content: `${label}:\n${text}`,
 		display: true,
-		details: { problemCallId, text, ...(images?.length ? { images: images.map(image => ({ ...image })) } : {}) },
+		details: { problemCallId, text, ...(images?.length ? { images: images.map(image => ({ ...image })) } : {}), ...(calibration ? { confidence: calibration.confidence, submission: calibration.submission } : {}) },
 		timestamp: Date.now(),
 	};
+}
+
+// ─── pedagogy v2 markers (owner, 2026-11-27) ─────────────────────────────────
+
+const PLAN_FEEDBACK_TEXT: Record<PlanFeedbackAction, string> = {
+	"already-know": "Already Know — skip it (one quick check is allowed if you doubt it).",
+	"go-deeper": "Go Deeper — expand it into finer sub-nodes with plan_init.",
+	skip: "Skip — remove it from the path unless something later depends on it; if it does, say why it stays.",
+};
+
+/** A frontier action on a plan node (the plan popup's per-node buttons). */
+export function newPlanFeedbackMessage(nodeId: string, title: string, action: PlanFeedbackAction): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "plan-feedback",
+		content: `[Plan feedback] The learner marked "${title}" (${nodeId}) as ${PLAN_FEEDBACK_TEXT[action]}`,
+		display: true,
+		details: { nodeId, title, action },
+		timestamp: Date.now(),
+	};
+}
+
+/** Injected context (never learner speech): node highlights, Productive
+ *  Failure attempts, the practice queue. UI-hidden; the model reads content. */
+export function newContextMarker(customType: "node-sources" | "attempts" | "practice-queue", content: string, details: unknown): LhMarkerMessage {
+	return { id: newMessageId(), role: "custom", customType, content, display: false, details, timestamp: Date.now() };
 }
 
 /** The learner's explicit move-on signal (owner round 16): appended by
@@ -1024,8 +1060,8 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "plan-feedback"].includes(message.customType)) return "learner";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "node-sources", "attempts", "practice-queue"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);

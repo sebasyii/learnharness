@@ -27,3 +27,7 @@ When a missing prerequisite X surfaces while teaching B, call `detour_start` wit
 ## Plan feedback
 
 The learner can mark plan nodes **Already Know**, **Go Deeper** or **Skip**; each arrives as a `[Plan feedback]` message. Already Know: skip the node (one quick check is allowed if you doubt it). Go Deeper: expand that node into finer sub-nodes with `plan_init`. Skip: remove it from the path unless something later depends on it — if it does, say why it stays.
+
+## Plan metadata
+
+`plan_init` takes two optional fields on top of the map: `links` (plan node id → the learner's knowledge-map proposition ids) and `milestones` (node ids that get Productive Failure). Both default to the session brief's for node ids you reuse, so reuse them where the idea is the same.

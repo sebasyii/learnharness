@@ -61,3 +61,16 @@ describe("self-explanation repairs", () => {
 		assert.deepEqual(resolveSelfExplanation(stack, "n_a"), []);
 	});
 });
+
+describe("plan frontier view", async () => {
+	const { frontierRows, activeDetourBanner } = await import("../src/core/plan-frontier.ts");
+	const tree = { nodes: [{ id: "g", title: "Goal" }, { id: "a", title: "A" }, { id: "x", title: "X" }], edges: [{ from: "a", to: "g" }, { from: "x", to: "g" }], version: 1 };
+	it("orders nodes by dependency and lets frontier marks win over the intake", () => {
+		const rows = frontierRows(tree, { v2: true, nodeMarks: { a: "Skipped" }, intake: { transferAnchors: [], probes: [], states: { a: "Held", g: "Missing" }, dag: { goal: "g", edges: [], nodes: [{ id: "g", title: "Goal", milestone: true, contrastCase: "c", sourceIds: [], propositionIds: [] }] } } });
+		assert.deepEqual(rows.map((r) => [r.id, r.state, r.milestone]), [["a", "Skipped", false], ["x", null, false], ["g", "Missing", true]]);
+	});
+	it("describes the active teaching detour", () => {
+		assert.equal(activeDetourBanner(tree, { v2: true }), null);
+		assert.match(activeDetourBanner(tree, { v2: true, detours: [frame("g", "x")] })!.text, /building “X” before returning to “Goal”/);
+	});
+});

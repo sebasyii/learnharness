@@ -9,6 +9,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 		return chat ? Response.json({ turns: chat.turns, pricing: sessionCost(chat) })
 			: Response.json({ error: "Not found" }, { status: 404 });
 	}
+	if (new URL(req.url).searchParams.get("view") === "pedagogy") {
+		// Pedagogy v2: the plan frontier and citation chips read this.
+		const chat = getChat(id);
+		return chat ? Response.json({ pedagogy: chat.pedagogy ?? null, sources: chat.pedagogy?.v2 ? stores.sourceCacheStore.read(id).sources : [] })
+			: Response.json({ error: "Not found" }, { status: 404 });
+	}
 	await reconcilePluginQuestionCompatibility(stores.chatStore, id);
 	let chat = getChat(id);
 	if (!chat) return Response.json({ error: "Not found" }, { status: 404 });

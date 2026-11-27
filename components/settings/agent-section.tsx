@@ -215,6 +215,12 @@ export function composeGraphTools(agent: AgentSettings | undefined, on: boolean)
 	return { ...agent, graphTools: { enabled: on } };
 }
 
+/** Compose the pedagogy v2 opt-in (owner, 2026-11-27): its own key; absent
+ *  = OFF. Stamped on sessions at creation — affects new sessions only. */
+export function composePedagogyV2(agent: AgentSettings | undefined, on: boolean): AgentSettings {
+	return { ...agent, pedagogyV2: { enabled: on } };
+}
+
 /** Compose: one slot's model/thinking override. Empty model = absent
  *  override (Default — falls to the factory pin); empty thinking = the
  *  tier keeps its resolved thinking budget. Per-field independence, same
@@ -773,6 +779,20 @@ export function AgentSection({
 						/>
 						{workerConcurrencyError && <p role="alert" className="text-xs text-error">{workerConcurrencyError}</p>}
 					</div>
+				</SettingsRow>
+			</SettingsGroup>
+
+			<SettingsGroup label="Pedagogy" testid="group-pedagogy">
+				<SettingsRow
+					label="Pedagogy v2 (experimental)"
+					hint="Graph intake, cited sources, productive failure, detours, spaced-repetition mastery and the practice retrieval ladder — applies to new sessions"
+					testid="pedagogy-v2-row"
+				>
+					<Toggle
+						checked={agent?.pedagogyV2?.enabled === true}
+						label="pedagogy v2"
+						onChange={(on) => onSectionChange(composePedagogyV2(agent, on))}
+					/>
 				</SettingsRow>
 			</SettingsGroup>
 

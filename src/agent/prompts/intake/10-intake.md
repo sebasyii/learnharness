@@ -12,7 +12,7 @@ Establish two things before any teaching: what the learner wants to hold, and wh
 
 ## The search
 
-From here the server decides. Call `next_probe`: it names the node to probe and the probe kind. Write exactly one `probe` question for that node (tag it with the node id), then end your turn and wait for the answer. When it arrives, call `record_probe` with `Pass` or `Fail` and, if the answer revealed one, the misconception in one sentence. Then call `next_probe` again.
+From here the server decides. Call `next_probe`: it names the node to probe and the probe kind. Write exactly one `probe` question for that node (tag it with the node id and the probe kind), then end your turn and wait for the answer. When it arrives, call `record_probe` with `Pass` or `Fail` and, if the answer revealed one, the misconception in one sentence. Then call `next_probe` again.
 
 - **TwoTier** — a multiple-choice question whose options are the answers distinct mental models would give, and the learner explains *why* in one sentence in the thinking field (say so in the question's details). Pass only if the pick is right *and* the why holds up.
 - **Prediction** — a concrete situation; the learner predicts what happens. The options are the predictions the competing models make.

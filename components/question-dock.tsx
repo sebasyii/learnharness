@@ -25,6 +25,9 @@ import {
 	resolveCorrect,
 	toolQuestionKind,
 	parseAskInput,
+	parseQuestionInput,
+	parseWorkedExampleInput,
+	formatWorkedExampleAnswer,
 	parseQuizInput,
 	parseExplainInput,
 	toggleOption,
@@ -174,7 +177,7 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 export interface QuestionDockProps {
 	/** Private click-time view read: no draft save or dictation flush. */
 	viewReader?: ViewReaderRef<NativeQuestionViewState>;
-	toolName: "quiz" | "probe" | "ask_user_question" | "explain" | "recall";
+	toolName: "quiz" | "probe" | "ask_user_question" | "explain" | "recall" | "attempt" | "worked_example";
 	toolCallId: string;
 	input: QuizToolInput | AskToolInput | ExplainToolInput;
 	/** Collapse state, owned by the DockOverlay (it drives the shell's height morph). */
@@ -220,6 +223,8 @@ export interface QuestionDockProps {
 	layoutRequest?: QuestionLayoutRequest | null;
 	/** Reports the solved layout (null when off or unmounted). */
 	onLayout?: (layout: QuestionLayout | null) => void;
+	/** Pedagogy v2 TwoTier probe: the one-sentence why is required. */
+	requireThinking?: boolean;
 }
 
 export function QuestionDock({
@@ -249,11 +254,11 @@ export function QuestionDock({
 	// the probe quiz ("probe") is quiz-shaped, the probe free-recall
 	// ("recall") is explain-shaped. Old records keep the teach names.
 	const canonical =
-		toolName === "probe" ? "quiz" : toolName === "recall" ? "explain" : toolName;
+		toolName === "probe" ? "quiz" : toolName === "recall" ? "explain" : toolName === "attempt" || toolName === "worked_example" ? "ask_user_question" : toolName;
 	// The chip's display name carries the tool's OWN name (owner
 	// 2026-10-09): probe-phase questions label Probe/Recall in the
 	// composer; teach tools keep the standing labels.
-	const toolLabel = toolName === "probe" ? "Probe" : toolName === "recall" ? "Recall" : undefined;
+	const toolLabel = toolName === "probe" ? "Probe" : toolName === "recall" ? "Recall" : toolName === "attempt" ? "Attempt" : toolName === "worked_example" ? "Worked example" : undefined;
 	// Parse, don't cast (src/core/tool-parts.ts): the model authored this
 	// input, and only the schema the tool declared vouches for its shape.
 	// The dock mounts on input-available parts (already validated at the
@@ -261,7 +266,8 @@ export function QuestionDock({
 	// anything that slips through renders the quiet fallback, never a
 	// crash on `.map` over model-authored bytes.
 	const parsed = useMemo(() =>
-		canonical === "quiz" ? parseQuizInput(input) : canonical === "explain" ? parseExplainInput(input) : parseAskInput(input), [canonical, input]);
+		toolName === "worked_example" ? parseQuestionInput("worked_example", input) as AskToolInput | undefined
+			: canonical === "quiz" ? parseQuizInput(input) : canonical === "explain" ? parseExplainInput(input) : parseAskInput(input), [toolName, canonical, input]);
 	if (!parsed) {
 		return <MalformedQuestion />;
 	}
@@ -283,6 +289,9 @@ export function QuestionDock({
 				/>
 			)}
 			<div className={expanded ? "dock-variant" : "invisible h-0 overflow-hidden"}>
+				{toolName === "worked_example" ? (
+					<WorkedExampleForm input={input} onSubmit={onSubmit} disabled={!!preparing || compactionRunning} />
+				) : (
 				<QuestionDockForm
 					viewReader={viewReader}
 					toolName={toolName}
@@ -302,9 +311,55 @@ export function QuestionDock({
 					compactionRunning={compactionRunning}
 					layoutRequest={layoutRequest}
 					onLayout={onLayout}
+					requireThinking={toolName === "probe" && (input as { kind?: unknown } | null)?.kind === "TwoTier"}
 				/>
+				)}
 			</div>
 		</>
+	);
+}
+
+/** Pedagogy v2 self-explanation gating (owner Q10): one step at a time;
+ *  a one-sentence "why" unlocks the next (no inference). Every why returns
+ *  to the teacher as the result's text. */
+export function WorkedExampleForm({ input, onSubmit, disabled }: { input: unknown; onSubmit: (output: QuestionAnswerData) => void; disabled: boolean }) {
+	const worked = useMemo(() => parseWorkedExampleInput(input), [input]);
+	const [whys, setWhys] = useState<string[]>([]);
+	const [unlocked, setUnlocked] = useState(1);
+	if (!worked) return <MalformedQuestion />;
+	const current = unlocked - 1;
+	const done = unlocked === worked.steps.length && !!whys[current]?.trim();
+	const advance = () => {
+		if (!whys[current]?.trim()) return;
+		if (unlocked < worked.steps.length) setUnlocked(unlocked + 1);
+		else onSubmit({ kind: "ask", tool: "worked_example", questionText: worked.title, dontKnow: false, answers: [], text: formatWorkedExampleAnswer(whys), answeredAt: new Date().toISOString() });
+	};
+	return (
+		<div data-testid="worked-example" className="max-h-[var(--dock-max-h,50vh)] overflow-y-auto px-4 pt-3 pb-2">
+			<div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Worked example — {worked.title}</div>
+			<ol className="flex flex-col gap-3">
+				{worked.steps.slice(0, unlocked).map((step, i) => (
+					<li key={i} data-testid={`worked-step-${i + 1}`} className="rounded-lg border border-border/70 p-2">
+						<div className="mb-1 text-xs text-muted-foreground">Step {i + 1} of {worked.steps.length}</div>
+						<div className="lh-prose text-[15px]"><ToolContentResponse>{step}</ToolContentResponse></div>
+						<textarea
+							value={whys[i] ?? ""}
+							readOnly={i < current}
+							data-testid={`worked-why-${i + 1}`}
+							onChange={(e) => setWhys((prev) => { const next = [...prev]; next[i] = e.target.value; return next; })}
+							onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && i === current) { e.preventDefault(); advance(); } }}
+							placeholder="In one sentence: why does this step work?"
+							className="lh-input mt-2 min-h-10 w-full resize-none rounded-md border border-border/70 bg-background/60 px-2 py-1 text-sm outline-none focus:border-primary/50"
+						/>
+					</li>
+				))}
+			</ol>
+			<div className="flex justify-end pt-2">
+				<Button type="button" data-testid="worked-next" disabled={disabled || !whys[current]?.trim()} onClick={advance} className="h-9 rounded-[6px] px-3.5 text-sm font-medium">
+					{done ? "Submit explanations" : "Next step"}
+				</Button>
+			</div>
+		</div>
 	);
 }
 
@@ -397,6 +452,7 @@ function QuestionDockForm({
 	workingRef,
 	layoutRequest,
 	onLayout,
+	requireThinking = false,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
@@ -516,7 +572,7 @@ function QuestionDockForm({
 			? text.trim().length > 0
 			: sel.dontKnow || (sel.otherSelected && other.trim().length > 0) || sel.selected.size > 0;
 
-	const canSubmit = nativeCanSubmit || hasPendingInput?.(qd) === true;
+	const canSubmit = (nativeCanSubmit || hasPendingInput?.(qd) === true) && (!requireThinking || sel.dontKnow || thinking.trim().length > 0);
 	const currentQuestion = useRef(qd); currentQuestion.current = qd;
 	const mounted = useRef(true);
 	useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);

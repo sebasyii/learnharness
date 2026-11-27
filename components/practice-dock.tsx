@@ -1,5 +1,6 @@
 "use client";
 
+import { CONFIDENCE_LEVELS, type Confidence3 } from "@/src/core";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
 import { ChevronRightIcon } from "lucide-react";
@@ -63,9 +64,12 @@ export interface PracticeDockProps {
 	 *  and say so in the hint row. The server registry is the real gate;
 	 *  this is the affordance. */
 	compactionRunning?: boolean;
+	/** Pedagogy v2 (owner, 2026-11-27): the required 3-state confidence on
+	 *  every submission. Absent on v1 sessions. */
+	confidence?: { value: Confidence3 | null; onChange: (value: Confidence3) => void };
 }
 
-export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false }: PracticeDockProps) {
+export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, confidence }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLElement>(null);
 	const [nativeThinking, setNativeThinking] = useState("");
@@ -97,8 +101,9 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 	);
 
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, thinking]);
+	const confidenceMissing = confidence !== undefined && confidence.value === null;
 	const submit = () => {
-		if (compactionRunning || preparing) return;
+		if (compactionRunning || preparing || confidenceMissing) return;
 		const prepare = customInput?.prepare ?? onPrepareSubmission;
 		if (prepare) {
 			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput)) return;
@@ -197,14 +202,35 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 				    question dock's — hint left, the SAME Button (h-9, px-3.5),
 				    one p-1 row. Corner radii concentric: shell 16 − m-1.5 (6) =
 				    field 10 − p-1 (4) = button 6. */}
+				{confidence && (
+					<div role="radiogroup" aria-label="How confident are you?" data-testid="practice-confidence" className="flex items-center gap-1 px-2.5 pt-1">
+						<span className="mr-1 text-xs text-muted-foreground">Confidence</span>
+						{CONFIDENCE_LEVELS.map((level) => (
+							<button
+								key={level}
+								type="button"
+								role="radio"
+								aria-checked={confidence.value === level}
+								data-testid={`practice-confidence-${level}`}
+								onClick={() => confidence.onChange(level)}
+								className={cn(
+									"rounded-md border px-2 py-0.5 text-xs transition-colors",
+									confidence.value === level ? "border-primary bg-primary/10 text-foreground" : "border-border/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+								)}
+							>
+								{level}
+							</button>
+						))}
+					</div>
+				)}
 				<div className="flex items-center justify-between gap-2 p-1">
 					<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-						{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
+						{compactionRunning ? "compacting session…" : confidenceMissing ? "choose your confidence to submit" : "↵ submits · ⇧↵ newline"}
 					</span>
 					<Button
 						type="button"
 						data-testid="practice-send"
-						disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput)) || compactionRunning || preparing}
+						disabled={(customInput ? !customInput.ready : (!thinking.trim() && !hasPendingInput)) || compactionRunning || preparing || confidenceMissing}
 						onClick={() => submit()}
 						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 					>

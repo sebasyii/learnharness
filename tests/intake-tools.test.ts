@@ -72,7 +72,7 @@ function answerProbe(chatId: string, nodeId: string, correct: boolean): void {
 	const record = chatStore.getChat(chatId)!;
 	const messages: LhMessage[] = [
 		...record.messages,
-		{ id: `a_${seq}`, role: "assistant", content: [{ type: "toolCall", id: callId, name: "probe", arguments: { nodeId, question: "Q", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], explanation: "E", correctAnswer: "a" } }], api: "openai-completions", provider: "x", model: "x", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, stopReason: "toolUse", timestamp: 1 } as never,
+		{ id: `a_${seq}`, role: "assistant", content: [{ type: "toolCall", id: callId, name: "probe", arguments: { nodeId, kind: "TwoTier", question: "Q", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], explanation: "E", correctAnswer: "a" } }], api: "openai-completions", provider: "x", model: "x", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, stopReason: "toolUse", timestamp: 1 } as never,
 		{ id: `r_${seq}`, role: "toolResult", toolCallId: callId, toolName: "probe", content: [{ type: "text", text: "{}" }], details: { kind: "quiz", tool: "probe", questionText: "Q", dontKnow: false, answers: [], correct, answeredAt: "t" }, isError: false, timestamp: 2 } as never,
 	];
 	chatStore.saveMessages(chatId, messages);
@@ -123,7 +123,7 @@ describe("intake tools", () => {
 		assert.equal((await h.run("next_probe")).nodeId, "n4", "the pending probe is stable");
 
 		// The probe tool refuses any other node.
-		const wrong = await h.tools.probe!.execute("p", { nodeId: "n2", question: "Q", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], explanation: "E", correctAnswer: "a" } as never);
+		const wrong = await h.tools.probe!.execute("p", { nodeId: "n2", kind: "TwoTier", question: "Q", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], explanation: "E", correctAnswer: "a" } as never);
 		assert.match((wrong.content[0] as { text: string }).text, /server selected "n4"/);
 
 		assert.match(String((await h.run("record_probe", { outcome: "Pass" })).error), /not been answered/);

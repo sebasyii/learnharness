@@ -40,7 +40,7 @@ const DAG = {
 	nodes: Array.from({ length: 10 }, (_, i) => ({ id: `n${i}`, title: `Node ${i}`, propositionIds: i < 9 ? [`n_${i}`] : [] })),
 	edges: Array.from({ length: 9 }, (_, i) => ({ from: `n${i}`, to: `n${i + 1}` })),
 };
-const PROBE = { nodeId: "n9", question: "What happens at node 9?", options: [{ label: "It works", value: "a" }, { label: "It fails", value: "b" }], explanation: "Because.", correctAnswer: "a" };
+const PROBE = { nodeId: "n9", kind: "Prediction", question: "What happens at node 9?", options: [{ label: "It works", value: "a" }, { label: "It fails", value: "b" }], explanation: "Because.", correctAnswer: "a" };
 
 const seen: string[][] = [];
 function engine(): PiEngine {

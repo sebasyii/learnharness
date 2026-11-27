@@ -121,3 +121,4 @@ export * from "./detour-stack.ts";
 export * from "./retrieval-ladder.ts";
 export * from "./source-cache.ts";
 export * from "./source-claims.ts";
+export * from "./plan-frontier.ts";

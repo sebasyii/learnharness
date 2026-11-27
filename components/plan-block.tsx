@@ -17,8 +17,8 @@ import {
 	type LayoutNode,
 	type PlanLayout,
 } from "@/components/plan-layout";
-import type { PlanBlockData, PlanNodeStatus, PlanTree } from "@/src/core";
-import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
+import type { PedagogyState, PlanBlockData, PlanFeedbackAction, PlanNodeStatus, PlanTree } from "@/src/core";
+import { activeDetourBanner, derivedNodeStatus, derivePlanStatuses, frontierRows, type FrontierState } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
@@ -560,7 +560,8 @@ export function latestTree(messages: readonly PopupMessage[]): PlanTree | null {
 		if (!parts) continue;
 		for (let p = parts.length - 1; p >= 0; p--) {
 			const part = parts[p]!;
-			if (!part.type.startsWith("tool-plan_") || part.state !== "output-available") continue;
+			// Pedagogy v2: detour_start inserts a prerequisite and carries the new tree too.
+			if ((!part.type.startsWith("tool-plan_") && part.type !== "tool-detour_start") || part.state !== "output-available") continue;
 			const output = part.output as { tree?: PlanTree } | undefined;
 			if (output?.tree && Array.isArray(output.tree.nodes)) return output.tree;
 		}
@@ -589,7 +590,68 @@ const POPUP_PAD = GLOW_REACH;
  * territory. Surface 80% + blur (owner decision): the transcript ghosts
  * through while the focus owns the session area.
  */
-export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessage[]; onClose: () => void }) {
+/** Pedagogy v2 frontier wiring for the popup (absent on v1 sessions). */
+export interface PlanFrontierProps {
+	pedagogy: PedagogyState | undefined;
+	/** Disabled while a turn runs or a question is open. */
+	canSend: boolean;
+	onFeedback: (nodeId: string, action: PlanFeedbackAction) => void;
+}
+
+const FRONTIER_LABEL: Record<FrontierState, string> = {
+	Held: "Held", LikelyHeld: "Likely held", Missing: "Missing", Blocked: "Blocked", Unknown: "Untested", Skipped: "Skipped",
+};
+const FRONTIER_TONE: Record<FrontierState, string> = {
+	Held: "border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
+	LikelyHeld: "border-emerald-500/25 text-emerald-600/80 dark:text-emerald-400/80",
+	Missing: "border-red-500/40 text-red-600 dark:text-red-400",
+	Blocked: "border-amber-500/40 text-amber-600 dark:text-amber-400",
+	Unknown: "border-border text-muted-foreground",
+	Skipped: "border-border text-muted-foreground line-through",
+};
+
+/** The interactive frontier: each plan node's knowledge state and the
+ *  learner's Already Know / Go Deeper / Skip actions. */
+export function PlanFrontierPanel({ tree, frontier, current }: { tree: PlanTree; frontier: PlanFrontierProps; current: string | null }) {
+	const rows = frontierRows(tree, frontier.pedagogy);
+	const actions: Array<{ action: PlanFeedbackAction; label: string }> = [
+		{ action: "already-know", label: "Already Know" },
+		{ action: "go-deeper", label: "Go Deeper" },
+		{ action: "skip", label: "Skip" },
+	];
+	return (
+		<aside data-testid="plan-frontier" aria-label="Knowledge frontier" className="ml-3 flex w-80 shrink-0 flex-col overflow-y-auto rounded-xl border bg-card/60 p-2">
+			<div className="px-1 pb-2 text-xs font-medium text-muted-foreground">Knowledge frontier</div>
+			<ul className="flex flex-col gap-1.5">
+				{rows.map((row) => (
+					<li key={row.id} data-testid={`frontier-${row.id}`} className={cn("rounded-lg border px-2 py-1.5", row.id === current && "border-primary/60")}>
+						<div className="flex items-center gap-2">
+							<span className="min-w-0 flex-1 truncate text-sm" title={row.title}>{row.title}</span>
+							{row.milestone && <span className="text-[10px] uppercase tracking-wide text-muted-foreground">milestone</span>}
+							{row.state && <span className={cn("rounded-full border px-1.5 text-[10px]", FRONTIER_TONE[row.state])}>{FRONTIER_LABEL[row.state]}</span>}
+						</div>
+						<div className="mt-1 flex gap-1">
+							{actions.map(({ action, label }) => (
+								<button
+									key={action}
+									type="button"
+									disabled={!frontier.canSend}
+									data-testid={`frontier-${row.id}-${action}`}
+									onClick={() => frontier.onFeedback(row.id, action)}
+									className="rounded-md border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+								>
+									{label}
+								</button>
+							))}
+						</div>
+					</li>
+				))}
+			</ul>
+		</aside>
+	);
+}
+
+export function PlanPopup({ messages, onClose, frontier }: { messages: readonly PopupMessage[]; onClose: () => void; frontier?: PlanFrontierProps }) {
 	const tree = useMemo(() => latestTree(messages), [messages]);
 	const statuses = useMemo(
 		() => (tree ? derivePlanStatuses(tree, messages as Parameters<typeof derivePlanStatuses>[1]) : null),
@@ -741,6 +803,15 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 				</button>
 </Hint>
 			</div>
+			{(() => {
+				const banner = frontier ? activeDetourBanner(tree, frontier.pedagogy) : null;
+				return banner ? (
+					<div data-testid="plan-detour-banner" className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+						{banner.text}
+					</div>
+				) : null;
+			})()}
+			<div className="flex min-h-0 flex-1">
 			<div
 				ref={viewportRef}
 				className={cn(
@@ -824,6 +895,8 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 						No plan in this session yet.
 					</div>
 				)}
+			</div>
+			{tree && frontier && <PlanFrontierPanel tree={tree} frontier={frontier} current={statuses?.current ?? null} />}
 			</div>
 		</div>
 		</InteractionLayerOwner.Provider>

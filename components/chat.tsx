@@ -66,6 +66,8 @@ import {
 	type ModelSlotName,
 } from "@/src/core";
 import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
+import { SourceClaimsContext } from "@/components/source-claims";
+import type { Confidence3, PedagogyState, SourceRecord } from "@/src/core";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
@@ -590,6 +592,16 @@ export function Chat({
 
 	const localStream = status === "submitted" || status === "streaming";
 	const busy = localStream || turnInFlight || reconciliation !== "ready";
+	useEffect(() => {
+		if (busy || pedagogyView?.pedagogy === null) return;
+		let cancelled = false;
+		void fetch(`/api/chats/${encodeURIComponent(chatId)}?view=pedagogy`, { cache: "no-store" })
+			.then((res) => (res.ok ? res.json() : null))
+			.then((view: { pedagogy: PedagogyState | null; sources: SourceRecord[] } | null) => { if (!cancelled && view) setPedagogyView(view); })
+			.catch(() => {});
+		return () => { cancelled = true; };
+		// pedagogyView is read only to stop polling unstamped sessions.
+	}, [busy, chatId, messages.length]);
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
 	// The attach handoff (stream-reattach wave): the moment a resumed
@@ -624,7 +636,8 @@ export function Chat({
 		(text: string) => {
 			const problem = activeProblemRef.current;
 			if (!problem) return;
-			void send({ type: "thinking", problemCallId: problem.toolCallId, text });
+			const confidence = practiceConfidenceRef.current;
+			void send({ type: "thinking", problemCallId: problem.toolCallId, text, ...(confidence ? { confidence } : {}) }, () => setPracticeConfidence(null));
 		},
 		[send],
 	);
@@ -762,7 +775,8 @@ export function Chat({
 			if (prepared.type !== "thinking") return false;
 			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Thinking text or images are required. Your input has been kept.");
 			attempt.deliver();
-			return send({ type: "thinking", problemCallId: target.problem.occurrence.toolCallId, occurrence: target.problem.occurrence, text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}) }, () => { clear(captured); attempt.accepted(); }, undefined, attempt.refused);
+			const confidence = practiceConfidenceRef.current;
+			return send({ type: "thinking", problemCallId: target.problem.occurrence.toolCallId, occurrence: target.problem.occurrence, text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}), ...(confidence ? { confidence } : {}) }, () => { clear(captured); attempt.accepted(); setPracticeConfidence(null); }, undefined, attempt.refused);
 		});
 	};
 	const pluginProblemTarget = (): Extract<PluginSubmissionTarget, { type: "plugin-problem-submission" }> | undefined => {
@@ -1240,6 +1254,14 @@ export function Chat({
 	// The live plan popup (wave 4): opened by any transcript plan block, the
 	// top-bar plan chip, and the dock band's marginalia.
 	const [planOpen, setPlanOpen] = useState(false);
+	// Pedagogy v2 (owner, 2026-11-27): the session's frontier state and
+	// curated sources — read on mount and after every settled turn.
+	const [pedagogyView, setPedagogyView] = useState<{ pedagogy: PedagogyState | null; sources: SourceRecord[] } | null>(null);
+	// Practice v2: the required per-submission confidence (reset after each send).
+	const [practiceConfidence, setPracticeConfidence] = useState<Confidence3 | null>(null);
+	const practiceConfidenceRef = useRef(practiceConfidence);
+	practiceConfidenceRef.current = practiceConfidence;
+	const practiceV2 = kind === "practice" && pedagogyView?.pedagogy?.v2 === true;
 	// Real plan presence — gates the marginalia's clickable flank. A JSX
 	// element is always truthy; gating on the node alone mounted a phantom
 	// (invisible, clickable) button in the bottom-right whenever a question
@@ -1608,6 +1630,7 @@ export function Chat({
 	usePluginShortcutPage(`/chat/${encodeURIComponent(chatId)}`, captureActionContext);
 
 	return (
+		<SourceClaimsContext.Provider value={pedagogyView?.sources ?? EMPTY_SOURCES}>
 		<ChatActionsContext.Provider
 			value={{
 				chatId,
@@ -1812,6 +1835,16 @@ export function Chat({
 											}
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-plan-feedback": {
+												// Pedagogy v2: a frontier action from the plan popup.
+												const fb = part.data as { title: string; action: "already-know" | "go-deeper" | "skip" };
+												const label = fb.action === "already-know" ? "Already know" : fb.action === "go-deeper" ? "Go deeper" : "Skip";
+												return (
+													<div key={pi} data-testid="plan-feedback-line" className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+														{label}: {fb.title}
+													</div>
+												);
+											}
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -1958,7 +1991,9 @@ export function Chat({
 													case "tool-probe":
 													case "tool-ask_user_question":
 													case "tool-explain":
-													case "tool-recall": {
+													case "tool-recall":
+													case "tool-attempt":
+													case "tool-worked_example": {
 														const malformed = !busy && malformedQuestions.find(call => call.messageId === part.sourceMessageId && call.contentIndex === part.sourceContentIndex && call.toolCallId === part.toolCallId);
 														if (malformed) return <MalformedQuestion key={pi} disabled={!!pending || compacting}
 															reason={pending ? "Answer or discard the remaining question first." : undefined}
@@ -2084,6 +2119,7 @@ export function Chat({
 					} : undefined}
 					compactionRunning={compacting}
 					onSubmitThinking={submitThinking}
+					{...(practiceV2 ? { practiceConfidence: { value: practiceConfidence, onChange: setPracticeConfidence } } : {})}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
@@ -2217,7 +2253,19 @@ export function Chat({
 						onClose={() => setFigureFocus(null)}
 					/>
 				)}
-				{planOpen && <PlanPopup messages={messages} onClose={() => setPlanOpen(false)} />}
+				{planOpen && (
+					<PlanPopup
+						messages={messages}
+						onClose={() => setPlanOpen(false)}
+						{...(pedagogyView?.pedagogy?.v2 && kind !== "practice" ? {
+							frontier: {
+								pedagogy: pedagogyView.pedagogy,
+								canSend: !busy && !pending,
+								onFeedback: (nodeId, action) => { void send({ type: "plan-feedback", nodeId, action }); },
+							},
+						} : {})}
+					/>
+				)}
 				<SelectionToolbar viewport={transcriptElement} actions={selectionActions} />
 				{citationEdit && (
 					<CitationCommentPopover
@@ -2257,8 +2305,11 @@ export function Chat({
 			}}
 		/>
 		</ChatActionsContext.Provider>
+		</SourceClaimsContext.Provider>
 	);
 }
+
+const EMPTY_SOURCES: readonly SourceRecord[] = [];
 
 /**
  * The floating blob: ONE persistent shell, OVERLAID at the bottom of the
@@ -2401,6 +2452,7 @@ export function DockOverlay({
 	practice, pluginPractice,
 	compactionRunning,
 	onSubmitThinking,
+	practiceConfidence,
 	requiresReveal,
 	readingThinking,
 	readingThinkingRevision,
@@ -2457,6 +2509,8 @@ export function DockOverlay({
 	pluginPractice?: Omit<PluginProblemDockProps, "expanded" | "onExpand">;
 	/** (commit, text) — the practice dock's two submit lanes. */
 	onSubmitThinking: (text: string) => void;
+	/** Pedagogy v2 practice: the required 3-state confidence selector. */
+	practiceConfidence?: { value: Confidence3 | null; onChange: (value: Confidence3) => void };
 	/** Teach-phase pending question: arrives collapsed behind the reveal button (W5). */
 	requiresReveal: boolean;
 	/** The reading-thinking draft (owner 2026-10-03) — owned by ChatView so
@@ -2962,7 +3016,7 @@ export function DockOverlay({
 							) : pending ? (
 								<QuestionDock
 									viewReader={nativeViewReader}
-									toolName={pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall"}
+									toolName={pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall" | "attempt" | "worked_example"}
 									toolCallId={pending.toolCallId}
 									input={pending.input as never}
 									expanded={expanded}
@@ -3000,6 +3054,7 @@ export function DockOverlay({
 									preparing={preparing}
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
+									{...(practiceConfidence ? { confidence: practiceConfidence } : {})}
 								/>
 							) : (
 								composer

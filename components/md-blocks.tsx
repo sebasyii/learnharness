@@ -27,6 +27,7 @@
  * EXPAND icon (opens the session overlay) when a chat page is mounted.
  */
 
+import { MarkdownSup } from "@/components/source-claims";
 import { cloneElement, createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CheckIcon, CopyIcon, MaximizeIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -478,6 +479,7 @@ export function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
 }
 
 export const mdComponents = {
+	sup: MarkdownSup,
 	code: MarkdownCode,
 	table: MarkdownTable,
 	span: MathDisplay,

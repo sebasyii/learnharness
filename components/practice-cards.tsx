@@ -56,6 +56,9 @@ export interface PracticeThinkingData {
 	commit?: boolean;
 	text: string;
 	images?: readonly Readonly<import("@earendil-works/pi-ai").ImageContent>[];
+	/** Pedagogy v2: the learner's stated confidence and submission number. */
+	confidence?: "Guessing" | "Unsure" | "Certain";
+	submission?: number;
 }
 
 export function ProblemCard({ part }: ArtifactPartProps) {
@@ -296,5 +299,6 @@ export function ThinkingCard({ data }: { data: PracticeThinkingData }) {
 	// 50%-italic quote block on expand. Legacy records' commit flag is
 	// deliberately unread (one lane now). A TRANSCRIPT row (owner round,
 	// 2026-10-07): full-width band + rail, arriving expanded.
-	return <ThinkingBlock testId="thinking-card" label="YOUR THINKING" text={data.text} images={data.images} defaultOpen />;
+	const label = data.confidence ? `YOUR THINKING · ${data.confidence.toUpperCase()}` : "YOUR THINKING";
+	return <ThinkingBlock testId="thinking-card" label={label} text={data.text} images={data.images} defaultOpen />;
 }

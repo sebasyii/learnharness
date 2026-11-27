@@ -114,6 +114,7 @@ const recordInput = Type.Object({
 /** The v2 probe question: the probe quiz + the node the server selected. */
 export const intakeProbeInput = Type.Object({
 	nodeId: Type.String({ description: "REQUIRED — the node id next_probe selected. Any other node is refused." }),
+	kind: Type.Union([Type.Literal("TwoTier"), Type.Literal("Prediction"), Type.Literal("SpotTheFlaw")], { description: "REQUIRED — the probe kind next_probe fixed (bare word). TwoTier makes the learner's one-sentence why required." }),
 	...probeQuizInputSchema.properties,
 });
 
@@ -302,6 +303,7 @@ export function intakeTools(ctx: IntakeToolContext): Record<string, AgentTool<an
 				const pending = intakeOf(record?.pedagogy).pending;
 				if (!pending) problems.push("No probe is pending — call next_probe first.");
 				else if (input.nodeId !== pending.nodeId) problems.push(`The server selected "${pending.nodeId}" — probe that node, not "${input.nodeId}".`);
+				else if (input.kind !== pending.kind) problems.push(`The server fixed the probe kind ${pending.kind} for "${pending.nodeId}", not ${input.kind}.`);
 				if (record && hasUnresolvedQuestion(record.messages)) problems.push("A question is still open.");
 				if (problems.length > 0) return invalidInputResult("probe", problems);
 				return questionResult();

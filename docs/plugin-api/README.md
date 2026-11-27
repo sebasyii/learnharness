@@ -27,6 +27,7 @@ The SDK is **type-only**. Call the contexts supplied by LearnHarness, not runtim
 - [contracts-graph](contracts-graph.md)
 - [contracts-jobs](contracts-jobs.md)
 - [contracts-models](contracts-models.md)
+- [contracts-pedagogy](contracts-pedagogy.md)
 - [contracts-plan](contracts-plan.md)
 - [events](events.md)
 - [native-messages](native-messages.md)
@@ -215,6 +216,24 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ModelCatalogEntry](contracts-models.md#modelcatalogentry) — `contracts-models`
 - [RolePins](contracts-models.md#rolepins) — `contracts-models`
 - [SlotPins](contracts-models.md#slotpins) — `contracts-models`
+- [BriefNode](contracts-pedagogy.md#briefnode) — `contracts-pedagogy`
+- [CandidateDag](contracts-pedagogy.md#candidatedag) — `contracts-pedagogy`
+- [CandidateEdge](contracts-pedagogy.md#candidateedge) — `contracts-pedagogy`
+- [CandidateNode](contracts-pedagogy.md#candidatenode) — `contracts-pedagogy`
+- [DetourFrame](contracts-pedagogy.md#detourframe) — `contracts-pedagogy`
+- [IntakeState](contracts-pedagogy.md#intakestate) — `contracts-pedagogy`
+- [MasteryBar](contracts-pedagogy.md#masterybar) — `contracts-pedagogy`
+- [NodeKnowledge](contracts-pedagogy.md#nodeknowledge) — `contracts-pedagogy`
+- [PedagogyState](contracts-pedagogy.md#pedagogystate) — `contracts-pedagogy`
+- [PendingProbe](contracts-pedagogy.md#pendingprobe) — `contracts-pedagogy`
+- [PlanNodeMark](contracts-pedagogy.md#plannodemark) — `contracts-pedagogy`
+- [PrerequisiteDetour](contracts-pedagogy.md#prerequisitedetour) — `contracts-pedagogy`
+- [ProbeKind](contracts-pedagogy.md#probekind) — `contracts-pedagogy`
+- [ProbeOutcome](contracts-pedagogy.md#probeoutcome) — `contracts-pedagogy`
+- [ProbeRecord](contracts-pedagogy.md#proberecord) — `contracts-pedagogy`
+- [SelfExplanationDetour](contracts-pedagogy.md#selfexplanationdetour) — `contracts-pedagogy`
+- [SessionBrief](contracts-pedagogy.md#sessionbrief) — `contracts-pedagogy`
+- [TransferAnchor](contracts-pedagogy.md#transferanchor) — `contracts-pedagogy`
 - [PlanEdge](contracts-plan.md#planedge) — `contracts-plan`
 - [PlanNode](contracts-plan.md#plannode) — `contracts-plan`
 - [PlanTree](contracts-plan.md#plantree) — `contracts-plan`
@@ -256,4 +275,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **140 public types**, **57 supporting declarations**, **894 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **140 public types**, **75 supporting declarations**, **964 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

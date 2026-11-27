@@ -28,12 +28,14 @@ import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
+import { practiceV2Tools, type PracticeV2Context } from "./practice-v2.ts";
+import type { PedagogyState } from "../../core/contracts/pedagogy.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
 export interface PracticeToolContext {
 	chatId: string;
-	chatStore: { getChat(id: string): { messages: LhMessage[]; kind?: string } | null };
+	chatStore: { getChat(id: string): { messages: LhMessage[]; kind?: string; pedagogy?: PedagogyState } | null };
 	/** The WHOLE-graph node list, read fresh per pose (owner round 9 — the
 	 *  mastery-trace contract): targets validate against every proposition,
 	 *  not just the session's picks, so pickless sessions and future
@@ -45,6 +47,8 @@ export interface PracticeToolContext {
 	 *  Each absent context (tests) = absent from the registry. */
 	graph?: GraphToolContext;
 	jobs?: JobToolContext;
+	/** Pedagogy v2 (stamped sessions only): tiers, calibration, overlay. */
+	v2?: PracticeV2Context;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -205,9 +209,11 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 	// the standard argument heal over the WHOLE registry. problem/conclude
 	// keep their own (target-normalizing) prepareArguments as the composed
 	// inner pass; the double heal is idempotent by construction.
+	const base = { problem: problemTool(gate, ctx.graphNodes), conclude: concludeTool(gate) };
+	const core = ctx.v2 ? practiceV2Tools(ctx.v2, ctx.chatId, () => ctx.chatStore.getChat(ctx.chatId), base) : base;
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes),
-		conclude: concludeTool(gate),
+		problem: core.problem,
+		conclude: core.conclude,
 		read: readTool,
 		ls: lsTool,
 		find: findTool,

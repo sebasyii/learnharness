@@ -98,6 +98,14 @@ function teachingAppends(stores: PedagogyStores, record: ChatRecord, state: Peda
 }
 
 function practiceAppends(stores: PedagogyStores, record: ChatRecord, messages: LhMessage[], input: TurnInput, now: Date): LhMessage[] {
+	// A dismissed problem (its synthesized conclude rides this input) is a
+	// surrender: Again for its targets.
+	const freshCalls = new Set(messages.slice(record.messages.length).flatMap((m) => (m.role === "assistant" ? m.content.flatMap((b) => (b.type === "toolCall" ? [b.id] : [])) : [])));
+	const dismissed = concludedProblems(messages).filter((p) => p.outcome === "dismissed" && freshCalls.has(p.concludeCallId));
+	const dismissedTargets = dismissed.flatMap((p) => p.targets);
+	if (dismissedTargets.length > 0) {
+		stores.masteryStore.update((overlay) => applyToOverlay(overlay, dismissedTargets.map((id) => ({ id, event: { grade: 1 as const, creditedTier: null, source: "Practiced" as const, at: now } }))));
+	}
 	// Only where the next problem is about to be chosen: the session's first
 	// turn and the learner's explicit "Next problem" go-ahead.
 	if (activeProblemOf(messages)) return [];

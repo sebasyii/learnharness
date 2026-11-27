@@ -344,6 +344,9 @@ export function inputAppends(
 				throw new ChatInputError("thinking input targets no active problem");
 			}
 			if (active.pluginProblem) throw new ChatInputError("This problem requires its registered submission editor");
+			if ((record as { pedagogy?: { v2?: boolean } }).pedagogy?.v2 === true && !input.confidence) {
+				throw new ChatInputError("Choose your confidence (Guessing, Unsure or Certain) before sending.");
+			}
 			const calibration = input.confidence
 				? { confidence: input.confidence, submission: submissionsFor(record.messages, input.problemCallId).length + 1 }
 				: undefined;

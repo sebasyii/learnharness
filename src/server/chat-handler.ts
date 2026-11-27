@@ -768,6 +768,8 @@ export async function handleChatInput(
 							searchAvailable,
 						},
 						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore } } : {}),
+						// Pedagogy v2: retrieval tiers, calibration and the overlay.
+						...(pedagogyV2 ? { v2: { mastery: stores.masteryStore, updatePedagogy: stores.chatStore.updatePedagogy } } : {}),
 					},
 					agentOpts,
 				)

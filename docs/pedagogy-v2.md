@@ -1,6 +1,48 @@
-# Pedagogy upgrade — audit and implementation plan
+# Pedagogy v2 (opt-in experiment)
 
-*Status: **approved** (owner, 2026-11-27). All design decisions are recorded in §4.*
+*Status: **implemented, opt-in** (owner decisions 2026-11-27, §4). Off by default: Settings → Agent → Pedagogy → **Pedagogy v2 (experimental)** (`agent.pedagogyV2.enabled`). A session is stamped when it is created (`ChatRecord.pedagogy.v2`) and keeps its flow for life; unstamped sessions run the original prober → teacher → practice loop unchanged. The canonical theory stays in [teaching-methodology.md](teaching-methodology.md); this page documents the experiment.*
+
+## 0. How it works
+
+### Teaching sessions
+
+1. **Intake** replaces the prober ([`tools/intake.ts`](../src/agent/tools/intake.ts), prompt [`prompts/intake/`](../src/agent/prompts/intake/)). The model frames the goal (`frame_goal`: goal, mastery bar, transfer anchors), curates sources (`curate_sources`: Exa with highlights, cached per session in `data/sources/<chatId>/` with `RESOURCES.md`, 7-day TTL), and writes a hidden 10–15 node candidate DAG (`propose_candidate_dag`, validated and repaired by [`candidate-dag.ts`](../src/core/candidate-dag.ts)). Nodes linked to knowledge-graph propositions are pruned or flagged for warm-up from the mastery overlay.
+2. **Graph binary search** ([`frontier-search.ts`](../src/core/frontier-search.ts)) is server-driven: `next_probe` picks the Unknown node with the most balanced unknown ancestor/descendant split and fixes the probe kind (milestone → SpotTheFlaw, foundational → TwoTier, otherwise Prediction); the node-bound `probe` refuses any other node or kind; `record_probe` applies Pass/Fail with a verdict floor (a wrong pick is always Fail). Pass → Held (Unknown ancestors LikelyHeld); Fail → Missing (Unknown descendants Blocked). At most 6 probes.
+3. **SessionBrief.** When the frontier locks, the brief is compiled and delivered in the `probe-handoff` marker. [`toLlmMessages`](../src/core/native-messages.ts) cuts the teacher's context at that marker, so the intake transcript never reaches it (the UI still shows it). The briefed intake result is the teacher-construction seam (`hasProbeDone`).
+4. **Teacher v2** ([`tools/teacher-v2.ts`](../src/agent/tools/teacher-v2.ts), appendix [`prompts/teacher-v2/`](../src/agent/prompts/teacher-v2/)):
+   - `attempt` (Productive Failure, ≤ 2 per node); a `check` on a milestone is refused until one is answered; the server appends an `attempts` marker quoting them.
+   - `worked_example`: the dock reveals one step at a time and requires a one-sentence why per step.
+   - `detour_start` / `detour_end`: the DetourStack ([`detour-stack.ts`](../src/core/detour-stack.ts)) inserts X → B in the plan, locks teaching questions to X, and pops only after a correct check on X posed after the push.
+   - `judge_recall` records free-recall verdicts (detours and the overlay need them).
+   - `plan_init` accepts proposition `links` and `milestones` (defaulting to the brief's for shared ids).
+   - When the current plan node changes, its curated highlights arrive as a `node-sources` marker. Claims end with `[src:s1]` or `[unverified]`; the transcript renders source chips and an **Unverified** badge.
+5. **Mastery overlay** ([`mastery-overlay.ts`](../src/core/mastery-overlay.ts), FSRS-4.5 in [`fsrs.ts`](../src/core/fsrs.ts), store `data/mastery-overlay.json`), keyed by proposition id. Teaching writes: answered quiz checks on linked nodes (Good/Again, Recognition credit), judged free recall (FreeRecall credit), Already Know (an Imported entry where none exists).
+6. **Plan popup** shows the knowledge frontier (Held / Likely held / Missing / Blocked / Untested / Skipped) with **Already Know / Go Deeper / Skip** per node (a `plan-feedback` input) and an active-detour banner.
+
+### Practice sessions
+
+[`tools/practice-v2.ts`](../src/agent/tools/practice-v2.ts), appendix [`prompts/practice-v2/`](../src/agent/prompts/practice-v2/), ladder in [`retrieval-ladder.ts`](../src/core/retrieval-ladder.ts):
+
+- `problem` declares `tier`. FreeRecall is the default; after a failed conclude on a target, the next problem on it must be one tier lower; a success climbs back to FreeRecall.
+- Every submission carries a required Guessing / Unsure / Certain confidence, shown to the model as "submission N, confidence: …".
+- `conclude` reports `firstClaimSubmission` and `firstClaimCorrect`. The outcome, hint rung and calibration become an FSRS review per target. Certain + wrong → Again, stability reset, misconception flag, and a self-explanation repair frame that the next problem must address (`selfExplanation: true`). Guessing + right → at most Hard. Only unassisted FreeRecall credits FreeRecall.
+- On the first turn and on **Next problem**, a `practice-queue` marker lists the target, 1–2 siblings (co-premises and shared conclusions) and the most overdue proposition (R < 0.85), each with its required tier. A dismissed problem counts as Again.
+
+### Implementation notes (where the build departs from the plan text)
+
+- **First claim by number, not message id.** The model never sees record ids, so `conclude` takes `firstClaimSubmission` (the number in each submission's label) rather than `firstClaimMessageId`.
+- **`judge_recall`** was added: with free-recall checks, correctness is the teacher's judgment, and detour verification and the overlay need a recorded verdict.
+- **The `probe` tool carries `kind`** (validated against the server's choice), so the dock can require the why on TwoTier probes.
+- **The practice queue is injected only** on the session's first turn and on Next problem, not on every between-problem question.
+- **Prompt overrides.** Intake and v2 appendix segments are valid override paths, but the Settings prompt editor still lists only the prober, teacher and practice segments.
+
+### Tests
+
+`candidate-dag`, `frontier-search`, `fsrs`, `mastery-overlay`, `detour-stack`, `retrieval-ladder`, `source-cache`, `pedagogy-stores`, `exa-curation`, `intake-tools`, `teacher-v2`, `practice-v2`, `pedagogy-flow` (faux-engine end to end: intake → probe → brief cut → teacher) and `pedagogy-ui`. All run offline.
+
+---
+
+*The sections below are the original audit and the decision record.*
 
 ## 1. What the audit found
 

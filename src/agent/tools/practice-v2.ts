@@ -1,5 +1,5 @@
 /**
- * PRACTICE — PEDAGOGY v2 (owner 2026-11-27 — docs/pedagogy-upgrade-plan.md).
+ * PRACTICE — PEDAGOGY v2 (owner 2026-11-27 — docs/pedagogy-v2.md).
  *
  * Extends the practice `problem` and `conclude` tools on v2 sessions:
  *  - problem: a required retrieval `tier` (FreeRecall by default, exactly

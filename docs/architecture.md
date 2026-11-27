@@ -81,7 +81,9 @@ A matching successful `probe_done` result selects the teacher and queues a fresh
 
 Practice uses the same turn/persistence/recovery path, not a separate problem-set service. [`tools/practice.ts`](../src/agent/tools/practice.ts) commits a statement and solution with `problem`; `conclude` records the outcome and reveals that solution. A turn-scoped gate enforces one active problem. The post-conclusion pause is doctrine, not a terminating `conclude` result. Next adds an explicit marker. Practice outcomes are session evidence, not graph mastery; ordinary practice settlement skips extraction.
 
-[Prompt composition](../src/agent/prompts/README.md) and [tool-content display recovery](tool-content-recovery.md) have separate references. Plugins can add bounded question/problem types without replacing builtins; see [Trusted local plugins](#trusted-local-plugins-api-v1).
+[Prompt composition](../src/agent/prompts/README.md) and [tool-content display recovery](tool-content-recovery.md) have separate references.
+
+**Pedagogy v2 (opt-in).** Sessions created with `agent.pedagogyV2` enabled are stamped (`ChatRecord.pedagogy`) and run a different loop: a server-driven intake replaces the prober and hands off through a SessionBrief that cuts the teacher's context; the teacher gains Productive Failure, self-explaining worked examples and a DetourStack; practice gains a retrieval ladder and confidence calibration; both write an FSRS mastery overlay (`data/mastery-overlay.json`, keyed by proposition id), and curated sources live in `data/sources/<chatId>/`. See [Pedagogy v2](pedagogy-v2.md). Plugins can add bounded question/problem types without replacing builtins; see [Trusted local plugins](#trusted-local-plugins-api-v1).
 
 ## Background work
 

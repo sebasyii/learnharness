@@ -1,5 +1,5 @@
 /**
- * Pedagogy v2 turn hook (owner 2026-11-27 — docs/pedagogy-upgrade-plan.md):
+ * Pedagogy v2 turn hook (owner 2026-11-27 — docs/pedagogy-v2.md):
  * runs in the turn composition root once a turn is admitted, on sessions
  * stamped v2 only. Returns extra native appends (written ahead with the
  * input) and applies the deterministic side effects:

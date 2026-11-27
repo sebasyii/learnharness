@@ -21,6 +21,8 @@
 
 [The theory of learning and teaching](teaching-methodology.md) is the owner's theory underlying the teaching method. It is not a runtime specification or evidence of measured learning outcomes.
 
+[Pedagogy v2](pedagogy-v2.md) documents the opt-in experimental loop (graph intake, SessionBrief, FSRS mastery overlay, Productive Failure, DetourStack, retrieval ladder) and its decision record.
+
 ## History
 
 [Archived design documents](archive/README.md) preserve earlier plans and decisions. They are not current specifications or instructions for development.

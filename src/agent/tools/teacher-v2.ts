@@ -1,5 +1,5 @@
 /**
- * THE TEACHER'S PEDAGOGY v2 TOOLS (owner 2026-11-27 — docs/pedagogy-upgrade-plan.md).
+ * THE TEACHER'S PEDAGOGY v2 TOOLS (owner 2026-11-27 — docs/pedagogy-v2.md).
  *
  * Registered only on sessions stamped v2:
  *  - attempt         — Productive Failure: a free-text, ungraded attempt on

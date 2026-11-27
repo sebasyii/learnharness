@@ -1,5 +1,5 @@
 /**
- * Pedagogy v2 contracts (opt-in, owner 2026-11-27 — docs/pedagogy-upgrade-plan.md).
+ * Pedagogy v2 contracts (opt-in, owner 2026-11-27 — docs/pedagogy-v2.md).
  *
  * Pure types shared by the intake (graph binary search), the FSRS mastery
  * overlay, the detour stack, the practice retrieval ladder and source

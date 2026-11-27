@@ -373,7 +373,7 @@ export interface AgentSettings {
 	 *  tool-toggles map. Absent = enabled (the toggle discipline); the
 	 *  effective gate composes graph.enabled AND this switch. */
 	graphTools?: { enabled?: boolean };
-	/** Pedagogy v2 (opt-in, owner 2026-11-27 — docs/pedagogy-upgrade-plan.md):
+	/** Pedagogy v2 (opt-in, owner 2026-11-27 — docs/pedagogy-v2.md):
 	 *  graph intake, SessionBrief, FSRS mastery overlay, Productive Failure,
 	 *  DetourStack and the practice retrieval ladder. Absent = OFF. Stamped
 	 *  on each session at creation; flipping it affects new sessions only. */

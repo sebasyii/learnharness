@@ -1,5 +1,5 @@
 /**
- * THE INTAKE TOOLS (pedagogy v2, owner 2026-11-27 — docs/pedagogy-upgrade-plan.md).
+ * THE INTAKE TOOLS (pedagogy v2, owner 2026-11-27 — docs/pedagogy-v2.md).
  *
  * v2's replacement for conversational probing. The model frames the goal,
  * curates sources and writes the hidden Candidate DAG; the SERVER runs the

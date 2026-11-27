@@ -335,7 +335,7 @@ brief?: SessionBrief;
 
 Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
 
-Pedagogy v2 contracts (opt-in, owner 2026-11-27 — docs/pedagogy-v2.md).
+Pedagogy v2 contracts (opt-in experiment — docs/pedagogy-v2.md).
 
 Pure types shared by the intake (graph binary search), the FSRS mastery
 overlay, the detour stack, the practice retrieval ladder and source
@@ -360,7 +360,7 @@ export type NodeKnowledge = "Unknown" | "Held" | "LikelyHeld" | "Missing" | "Blo
 Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
 
 Present only on sessions created while pedagogy v2 was enabled — the
-stamp (owner, 2026-11-27): the flow never changes mid-session.
+stamp: the flow never changes mid-session.
 
 ```ts
 export interface PedagogyState {

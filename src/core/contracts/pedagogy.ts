@@ -1,5 +1,5 @@
 /**
- * Pedagogy v2 contracts (opt-in, owner 2026-11-27 — docs/pedagogy-v2.md).
+ * Pedagogy v2 contracts (opt-in experiment — docs/pedagogy-v2.md).
  *
  * Pure types shared by the intake (graph binary search), the FSRS mastery
  * overlay, the detour stack, the practice retrieval ladder and source
@@ -55,7 +55,7 @@ export type NodeKnowledge = "Unknown" | "Held" | "LikelyHeld" | "Missing" | "Blo
 export type ProbeKind = "TwoTier" | "Prediction" | "SpotTheFlaw";
 export type ProbeOutcome = "Pass" | "Fail";
 
-/** The hard cap on recorded intake probes (owner, 2026-11-27). */
+/** The hard cap on recorded intake probes. */
 export const MAX_INTAKE_PROBES = 6;
 
 export interface ProbeRecord {
@@ -216,7 +216,7 @@ export interface SourceCache {
 	sources: SourceRecord[];
 }
 
-/** 7 days (owner, 2026-11-27). */
+/** 7 days. */
 export const SOURCE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ─── plan frontier feedback ──────────────────────────────────────────────────
@@ -229,7 +229,7 @@ export type PlanFeedbackAction = "already-know" | "go-deeper" | "skip";
 export type PlanNodeMark = "Held" | "Skipped";
 
 /** Present only on sessions created while pedagogy v2 was enabled — the
- *  stamp (owner, 2026-11-27): the flow never changes mid-session. */
+ *  stamp: the flow never changes mid-session. */
 export interface PedagogyState {
 	v2: true;
 	intake?: IntakeState;

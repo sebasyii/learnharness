@@ -10,6 +10,8 @@ import {
 	askUserQuestionTool,
 	createProberTools,
 	createTeacherTools,
+	createIntakeTools,
+	type IntakeAgentToolContext,
 	type ProbeDoneContext,
 	type ProberToolContext,
 	type TeacherToolContext,
@@ -54,13 +56,16 @@ import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./p
 
 /** Which agent's prompt directory to compose. Practice (2026-10-04)
  *  composes ONLY its own directory — see prompt-segments.ts. */
-export type AgentKind = "prober" | "teacher" | "practice";
+export type AgentKind = "prober" | "teacher" | "practice" | "intake";
 
 /** Reserve conversation builtins even when role/mechanics/settings gates hide them.
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name,
+	// Pedagogy v2 (owner, 2026-11-27).
+	"frame_goal", "curate_sources", "propose_candidate_dag", "next_probe", "record_probe",
+	"attempt", "worked_example", "detour_start", "detour_end", "judge_recall",
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE
@@ -84,8 +89,8 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
  *  tests/prompt-overrides.test.ts). Overrides are a static-file read
  *  through config paths, not request state — the store import carries no
  *  chat/job machinery. */
-export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>): string {
-	const segments = effectivePromptSegments(kind, switches ?? {});
+export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>, v2 = false): string {
+	const segments = effectivePromptSegments(kind, switches ?? {}, v2);
 	return segments
 		.map((s) => (s.enabled ? s.overrideText! : s.sourceText))
 		.map((t) => t.trim())
@@ -101,6 +106,13 @@ const composedInstructions: Record<AgentKind, string> = {
 	prober: composeInstructions("prober"),
 	teacher: composeInstructions("teacher"),
 	practice: composeInstructions("practice"),
+	intake: composeInstructions("intake"),
+};
+/** Pedagogy v2 compositions (teacher/practice + their v2 appendix). */
+const composedV2Instructions: Partial<Record<AgentKind, string>> = {
+	teacher: composeInstructions("teacher", undefined, true),
+	practice: composeInstructions("practice", undefined, true),
+	intake: composeInstructions("intake", undefined, true),
 };
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
@@ -148,6 +160,8 @@ export interface AgentBuildOptions {
 	 *  fresh per turn, honoring enabled overrides (switch on + file
 	 *  exists); absent → the cached pure-source composition. */
 	promptSwitches?: Record<string, boolean>;
+	/** Pedagogy v2 session (stamped at creation): compose the v2 appendix. */
+	pedagogyV2?: boolean;
 	/** Native conversation identity: the existing persisted chat id, reused
 	 * across reconstructed prober, teacher, and practice Agents.
 	 * Debug: when set AND LH_PROVIDER_EVENTS=1, raw provider stream events
@@ -207,13 +221,14 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	// the session's conversation engine — practice rides the same
 	// conversation-spec resolution as teaching); the cast keeps AgentKind
 	// ("practice" is not a ModelRole) honest about that.
-	const engine = opts.engine ?? piEngineFor(kind as "prober" | "teacher");
+	const engine = opts.engine ?? piEngineFor(kind === "intake" ? "prober" : kind as "prober" | "teacher");
 	const stopper = makeQuestionStopper(kind);
 	const narrationGuard = narrationGuardApplies(kind, engine.model, opts.tools !== undefined);
 	const narrationHooks = narrationGuard ? makeNarrationGuard() : undefined;
+	const v2 = opts.pedagogyV2 === true;
 	const composedPrompt = opts.promptSwitches
-		? composeInstructions(kind, opts.promptSwitches)
-		: composedInstructions[kind]!;
+		? composeInstructions(kind, opts.promptSwitches, v2)
+		: (v2 ? composedV2Instructions[kind] : undefined) ?? composedInstructions[kind]!;
 	const builtinPrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
@@ -226,7 +241,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			: []),
 	];
 	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions
-		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
+		? opts.pluginContributions({ chatId: opts.chatId, agent: kind === "intake" ? "prober" : kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
 		: undefined;
 	const questionLedger = contributions?.questionTypes?.length && opts.chatId
 		? new PluginQuestionLedger(contributions.questionTypes, opts.chatId, nodeExists) : undefined;
@@ -340,6 +355,16 @@ export function createProberAgent(ctx: ProberToolContext, opts: AgentBuildOption
 }
 
 /**
+ * The INTAKE (pedagogy v2, owner 2026-11-27): v2's replacement for the
+ * prober on sessions stamped v2. Frames the goal, curates sources, writes
+ * the hidden candidate DAG and writes the probes the SERVER selects; the
+ * briefed intake result is the teacher-construction seam.
+ */
+export function createIntakeAgent(ctx: IntakeAgentToolContext, opts: AgentBuildOptions = {}) {
+	return baseAgentOptions("intake", { ...opts, pedagogyV2: true }, Object.values(opts.tools ?? createIntakeTools(ctx, opts.toolToggles)));
+}
+
+/**
  * The TEACHER (agent B): enters at planning (the probe is already
  * concluded — its assessment is in the transcript), owns plan_init and the
  * full toolset (teach questions with validated nodeId, the map, research,
@@ -406,7 +431,8 @@ export function createPracticeAgent(ctx: PracticeToolContext, opts: AgentBuildOp
 }
 
 export type ProberAgent = ReturnType<typeof createProberAgent>;
+export type IntakeAgent = ReturnType<typeof createIntakeAgent>;
 export type TeacherAgent = ReturnType<typeof createTeacherAgent>;
 export type PracticeAgent = ReturnType<typeof createPracticeAgent>;
-export type TeachingAgent = ProberAgent | TeacherAgent | PracticeAgent;
+export type TeachingAgent = ProberAgent | IntakeAgent | TeacherAgent | PracticeAgent;
 

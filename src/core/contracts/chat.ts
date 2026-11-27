@@ -237,6 +237,16 @@ export const HANDOFF_TEXT =
 	"Take your time here and really think this through. " +
 	"When it's genuinely reasoned out, call plan_init and present the plan; I'll accept it or ask for changes.";
 
+/** Pedagogy v2 (owner, 2026-11-27): the wake that follows the session
+ *  brief. The brief itself precedes it in the same marker (the context
+ *  cut) — the teacher never sees the intake transcript. */
+export const BRIEF_HANDOFF_TEXT =
+	"Next: plan the full teaching arc from the session brief above to the goal. " +
+	"Apply the teaching methodology in your system prompt: build on what is held, teach what is missing or blocked, check untested nodes before building on them, and give each warm-up node one free-recall check. " +
+	"Find the unconditional truths and plan the motivated derivations, so every reasoning step lands as obviously true. " +
+	"Take your time and really think this through. " +
+	"When it's genuinely reasoned out, call plan_init and present the plan; I'll accept it or ask for changes.";
+
 // ─── Practice sessions (owner, 2026-10-04) — marker + ack texts ──────────────
 // Single-sourced here per the marker law: the model-facing text of every
 // custom marker lives in core/contracts, never in the flattening seam.

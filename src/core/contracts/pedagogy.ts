@@ -64,6 +64,8 @@ export interface ProbeRecord {
 	outcome: ProbeOutcome;
 	/** The misconception the answer revealed, in the model's words. */
 	misconception?: string;
+	/** The answered `probe` call this outcome was recorded for. */
+	callId?: string;
 	at: string;
 }
 
@@ -84,6 +86,11 @@ export interface IntakeState {
 	states: Record<string, NodeKnowledge>;
 	probes: ProbeRecord[];
 	pending?: PendingProbe;
+	/** Nodes the mastery overlay pruned (R ≥ 0.85 verified by FreeRecall) —
+	 *  marked Held without a probe. */
+	overlayHeld?: string[];
+	/** Nodes the mastery overlay flags for a 1-turn warm-up. */
+	warmups?: string[];
 	/** Set once the SessionBrief was compiled and the handoff queued. */
 	brief?: SessionBrief;
 }
@@ -106,6 +113,10 @@ export interface SessionBrief {
 	blocked: BriefNode[];
 	/** Never probed or inferred — must be checked before building on them. */
 	untested: BriefNode[];
+	/** Held because the mastery record pruned them (subset of held). */
+	fromMasteryRecord: string[];
+	/** One free-recall warm-up check each, never re-teaching. */
+	warmup: BriefNode[];
 	misconceptions: Array<{ nodeId: string; text: string }>;
 	probes: number;
 	/** Curated source ids, for the teacher's grounding. */

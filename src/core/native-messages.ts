@@ -42,12 +42,15 @@ import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSn
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
 	CONCLUDE_ACK_TEXT,
+	BRIEF_HANDOFF_TEXT,
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
 import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
+import { briefCutIndex, INTAKE_CONCLUDING_TOOLS } from "./pedagogy-transcript.ts";
+import type { SessionBrief } from "./contracts/pedagogy.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
@@ -275,6 +278,22 @@ export function newHandoffMessage(chatId: string): LhMarkerMessage {
 		content: HANDOFF_TEXT,
 		display: true,
 		details: { chatId },
+		timestamp: Date.now(),
+	};
+}
+
+/** Pedagogy v2 handoff (owner, 2026-11-27): the same probe-handoff marker
+ *  identity (one per chat, idempotent delivery), but its content carries the
+ *  formatted SessionBrief ahead of the planning cue, and its details carry
+ *  the brief — toLlmMessages cuts the teacher's context here. */
+export function newBriefHandoffMessage(chatId: string, brief: SessionBrief, briefText: string): LhMarkerMessage {
+	return {
+		id: `steer_probe_${chatId}`,
+		role: "custom",
+		customType: "probe-handoff",
+		content: `${briefText}\n\n${BRIEF_HANDOFF_TEXT}`,
+		display: true,
+		details: { chatId, brief },
 		timestamp: Date.now(),
 	};
 }
@@ -673,6 +692,16 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			};
 		}
 	}
+	// THE SESSIONBRIEF CUT (pedagogy v2, owner 2026-11-27): the teacher
+	// starts from the brief — the intake transcript never reaches it. A
+	// compaction whose kept tail starts after the brief still rules; one
+	// that starts before it summarizes intake history the brief replaces.
+	const brief = briefCutIndex(lhMessages);
+	const briefCut = brief > 0 && brief >= start;
+	if (briefCut) {
+		start = brief;
+		head = null;
+	}
 	// THE LEADING SYSTEM MESSAGE IS REQUEST CHROME, NEVER COMPACTABLE
 	// PAYLOAD (the OpenRouter no-tools incident, owner 2026-10-05):
 	// pi-agent-core's Agent seeds a SystemMessage carrying the system
@@ -702,7 +731,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			// The head supersedes every compaction marker, not only its own
 			// stored position. Without a resolved head, preserve the existing
 			// full-history fallback, including the summary text.
-			if (marker.customType === "compaction" && head !== null) continue;
+			if (marker.customType === "compaction" && (head !== null || briefCut)) continue;
 			const problemSubmission = marker.customType === "plugin-problem-submission" ? readPluginProblemSubmission(marker.details) : null;
 			out.push({
 				role: "user",
@@ -903,12 +932,20 @@ export function probeDoneResultIds(messages: readonly LhMessage[]): Set<string> 
 		if (m.role === "assistant") {
 			if (m.stopReason === "error" || m.stopReason === "aborted") continue;
 			for (const block of m.content) {
-				if (block.type === "toolCall" && block.name === "probe_done") calls.add(block.id);
+				if (block.type === "toolCall" && (block.name === "probe_done" || (INTAKE_CONCLUDING_TOOLS as readonly string[]).includes(block.name))) calls.add(block.id);
 			}
 		} else if (
 			m.role === "toolResult" && m.toolName === "probe_done" &&
 			calls.has(m.toolCallId) && !m.isError &&
 			(m.details as { ok?: unknown } | null | undefined)?.ok !== false
+		) {
+			results.add(m.id);
+		} else if (
+			// Pedagogy v2 (owner, 2026-11-27): the intake concludes when an
+			// intake tool's clean result carries the compiled brief.
+			m.role === "toolResult" && (INTAKE_CONCLUDING_TOOLS as readonly string[]).includes(m.toolName) &&
+			calls.has(m.toolCallId) && !m.isError &&
+			(m.details as unknown as { briefed?: unknown } | null | undefined)?.briefed === true
 		) {
 			results.add(m.id);
 		}

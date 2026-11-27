@@ -118,6 +118,8 @@ describe("frontierLocked + SessionBrief", () => {
 		assert.deepEqual(brief.blocked.map((n) => n.id), ["n6"]);
 		assert.deepEqual(brief.untested.map((n) => n.id), ["n4"]);
 		assert.deepEqual(brief.misconceptions, [{ nodeId: "n5", text: "thinks X causes Y" }]);
+		assert.deepEqual(brief.warmup, []);
+		assert.deepEqual(brief.fromMasteryRecord, []);
 		assert.deepEqual(brief.likelyHeld[0]!.propositionIds, ["n_x"]);
 		const text = formatSessionBrief(brief);
 		assert.match(text, /^\[Session brief\]/);

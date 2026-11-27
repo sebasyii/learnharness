@@ -1,5 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import {
+	createIntakeAgent,
 	createPracticeAgent,
 	createProberAgent,
 	createTeacherAgent,
@@ -35,7 +36,7 @@ import { providerEventNote } from "../agent/provider-events.ts";
 import { effectiveSettings, stores } from "./stores.ts";
 import { getPluginAgentContributions, getPluginHost } from "./plugins.ts";
 import { preparePluginQuestionSubmission, reconcilePluginQuestionCompatibility, type QuestionTypeResolver } from "./plugin-questions.ts";
-import { searchAvailable, searchProvider } from "./search.ts";
+import { curationSearch, searchAvailable, searchProvider } from "./search.ts";
 import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblemSubmissionImageChannels, submissionImagePolicyKey } from "./submission-images.ts";
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
@@ -641,6 +642,9 @@ export async function handleChatInput(
 	// Both share this whole composition (write-ahead persist, liveness,
 	// steers, usage, extraction) — only the agent differs.
 	const teaching = hasProbeDone(agentMessages);
+	// Pedagogy v2 (owner, 2026-11-27): stamped at session creation; the
+	// session keeps its flow for life.
+	const pedagogyV2 = record.pedagogy?.v2 === true;
 	// BYOK (owner, 2026-09-22): the conversation chain was resolved by the
 	// turn gate above (chat.model override → strong slot → refused) — the
 	// engine build is pure from here; thinking levels clamp natively.
@@ -725,6 +729,7 @@ export async function handleChatInput(
 		// point as the tool delta — the agent layer composes the system
 		// prompt fresh per turn, swapping in any enabled override segments.
 		promptSwitches: effective.agent.prompts,
+		pedagogyV2,
 	};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher
@@ -767,6 +772,23 @@ export async function handleChatInput(
 						// The registry drop's signal (2026-09-20): no live engine
 						// = no research tool in the teacher's registry.
 						searchAvailable,
+					},
+					agentOpts,
+				)
+			: pedagogyV2
+			? createIntakeAgent(
+					{
+						chatId,
+						chatStore: stores.chatStore,
+						sourceCache: stores.sourceCacheStore,
+						mastery: stores.masteryStore,
+						curationSearch,
+						graphStore: stores.graphStore,
+						deliver: (steer) => void deliverJobResult(steer),
+						jobStore: stores.jobStore,
+						spawn: (job, input) => void jobRunner.runJob(job.id, input),
+						searchAvailable,
+						...(graphToolsEnabled(effective) ? { graphReaders: stores.graphStore } : {}),
 					},
 					agentOpts,
 				)

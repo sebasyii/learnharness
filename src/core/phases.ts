@@ -73,6 +73,14 @@ function advance(
 		) {
 			phase = "plan";
 		}
+		// Pedagogy v2: the intake concludes on a briefed intake-tool result.
+		if (
+			phase === "probe" && part.state === "output-available" &&
+			(part.type === "tool-record_probe" || part.type === "tool-next_probe" || part.type === "tool-propose_candidate_dag") &&
+			(part.output as { briefed?: unknown } | null | undefined)?.briefed === true
+		) {
+			phase = "plan";
+		}
 		// plan → teach via the first nodeId-tagged quizzing CALL — quiz OR
 		// explain, whichever mechanic the settings armed (both carry nodeId).
 		if (

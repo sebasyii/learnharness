@@ -108,6 +108,9 @@ for (const asset of [
 	path.join("src", "agent", "prompts", "teacher", "20-teaching.md"),
 	path.join("src", "agent", "prompts", "side-chat", "00-base.md"),
 	path.join("src", "agent", "prompts", "side-chat", "90-style.md"),
+	path.join("src", "agent", "prompts", "intake", "10-intake.md"),
+	path.join("src", "agent", "prompts", "teacher-v2", "60-pedagogy-v2.md"),
+	path.join("src", "agent", "prompts", "practice-v2", "20-retrieval-ladder.md"),
 ]) {
 	if (!exists(path.join(STANDALONE, asset))) {
 		console.error(`[build-server] prompt asset missing from the trace: ${asset}`);

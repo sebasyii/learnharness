@@ -27,6 +27,8 @@ import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { GraphStore } from "../core/ports.ts";
 
+import { intakeTools, type IntakeToolContext } from "./tools/intake.ts";
+
 export { jobTools };
 export type { ProbeDoneContext } from "./tools/probe.ts";
 
@@ -465,4 +467,43 @@ export function createTeacherTools(
 		withoutMechanics(enabled),
 		),
 	);
+}
+
+// ─── the INTAKE (pedagogy v2, owner 2026-11-27) ──────────────────────────────
+
+/** The intake's registry context: the intake tools' own needs plus the
+ *  same job wiring and graph readers the prober carries. */
+export interface IntakeAgentToolContext extends IntakeToolContext {
+	jobStore: JobStore;
+	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput | PdfInput) => void;
+	searchAvailable?: () => boolean;
+	/** Present when the graph-tools gate is open: list_sessions / list_propositions. */
+	graphReaders?: GraphStore;
+}
+
+/** v2's replacement for the prober: ask (framing) + the intake tools
+ *  (frame_goal, curate_sources, propose_candidate_dag, next_probe,
+ *  record_probe and the node-bound `probe`) + the learner-file set +
+ *  research/pdf + the graph readers when the gate opens. The quizzing
+ *  mechanic does not apply: intake probes are always multiple choice. */
+export function createIntakeTools(ctx: IntakeAgentToolContext, enabled?: EnabledTools): Record<string, AgentTool<any>> {
+	const jobs = jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable });
+	const intake = intakeTools(ctx);
+	return healToolRecord({
+		...filterEnabledTools(
+			{
+				ask_user_question: askUserQuestionTool,
+				read: readTool,
+				ls: lsTool,
+				find: findTool,
+				grep: grepTool,
+				...(jobs.research ? { research: jobs.research } : {}),
+				pdf: jobs.pdf!,
+				...(ctx.graphReaders ? proberGraphTools({ chatStore: ctx.chatStore, graphStore: ctx.graphReaders }) : {}),
+			},
+			withoutMechanics(enabled),
+		),
+		...intake,
+		probe: { ...intake.probe!, prepareArguments: prepareQuestionArguments },
+	});
 }

@@ -19,7 +19,7 @@
  * tool depends on the PORT only and tests never touch the network.
  */
 
-import { SEARCH_ENGINES, type SearchEngineId, type SearchHit, type SearchProvider, type SearchStatus } from "../core/search.ts";
+import { SEARCH_ENGINES, type CurationHit, type CurationSearch, type SearchEngineId, type SearchHit, type SearchProvider, type SearchStatus } from "../core/search.ts";
 import { keyValue } from "./keys.ts";
 import { effectiveSettings } from "./stores.ts";
 
@@ -149,6 +149,42 @@ export function exaProvider(apiKey: string, fetchFn: FetchLike = fetch): SearchP
 			});
 		},
 	};
+}
+
+/** Pedagogy v2 source curation (owner, 2026-11-27): the same Exa request
+ *  as exaProvider, but the highlight array survives (each trimmed to 600
+ *  chars, at most 5 per page). Error bodies are never echoed. */
+export function exaCurationSearch(apiKey: string, fetchFn: FetchLike = fetch): CurationSearch {
+	return async (query, count) => {
+		const resp = await fetchFn("https://api.exa.ai/search", {
+			method: "POST",
+			headers: { "content-type": "application/json", "x-api-key": apiKey },
+			body: JSON.stringify({ query, type: "auto", numResults: Math.min(25, Math.max(1, Math.floor(count))), contents: { highlights: true } }),
+			signal: AbortSignal.timeout(30_000),
+		});
+		if (!resp.ok) throw new Error(`Exa search API ${resp.status}`);
+		const data = await searchJson(resp, "Exa");
+		if (!data || typeof data !== "object" || !Array.isArray((data as { results?: unknown }).results)) {
+			throw new Error("Exa search API returned an invalid response");
+		}
+		return (data as { results: unknown[] }).results.flatMap((result): CurationHit[] => {
+			if (!result || typeof result !== "object") return [];
+			const row = result as { title?: unknown; url?: unknown; highlights?: unknown };
+			const hit = searchHit(row.title, row.url, "");
+			if (hit.length === 0) return [];
+			const highlights = Array.isArray(row.highlights)
+				? row.highlights.filter((h): h is string => typeof h === "string").map((h) => h.replace(/\s+/g, " ").trim().slice(0, 600)).filter(Boolean).slice(0, 5)
+				: [];
+			return [{ title: hit[0]!.title, url: hit[0]!.url, highlights }];
+		});
+	};
+}
+
+/** The live curation search: Exa only (owner Q4), regardless of the
+ *  research engine pin; null without an Exa key — curation is skipped. */
+export function curationSearch(): CurationSearch | null {
+	const key = engineKey("exa");
+	return key ? exaCurationSearch(key) : null;
 }
 
 /** Firecrawl's v2 search API: no scrapeOptions, so web_fetch still owns

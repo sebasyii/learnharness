@@ -115,6 +115,11 @@ export function compileSessionBrief(intake: IntakeState, sourceIds: readonly str
 		missing: bucket("Missing"),
 		blocked: bucket("Blocked"),
 		untested: bucket("Unknown"),
+		fromMasteryRecord: [...(intake.overlayHeld ?? [])],
+		warmup: order.filter((id) => intake.warmups?.includes(id)).map((id) => {
+			const n = byId.get(id)!;
+			return { id, title: n.title, propositionIds: [...n.propositionIds] };
+		}),
 		misconceptions: intake.probes.filter((p) => p.misconception).map((p) => ({ nodeId: p.nodeId, text: p.misconception! })),
 		probes: intake.probes.length,
 		sourceIds: [...sourceIds],
@@ -132,8 +137,9 @@ export function formatSessionBrief(brief: SessionBrief): string {
 		`Transfer anchors: ${brief.transferAnchors.length ? brief.transferAnchors.map((a) => (a.note ? `${a.domain} (${a.note})` : a.domain)).join("; ") : "none"}`,
 		`Probes run: ${brief.probes}`,
 		"",
-		"Held (demonstrated):",
+		"Held (demonstrated, or pruned by the mastery record):",
 		list(brief.held),
+		...(brief.fromMasteryRecord.length ? [`  (from the mastery record: ${brief.fromMasteryRecord.join(", ")})`] : []),
 		"Likely held (inferred from a passed dependent):",
 		list(brief.likelyHeld),
 		"Missing (failed a probe):",
@@ -142,6 +148,8 @@ export function formatSessionBrief(brief: SessionBrief): string {
 		list(brief.blocked),
 		"Untested (check before building on these):",
 		list(brief.untested),
+		"Warm-up (one free-recall check each, no re-teaching):",
+		list(brief.warmup),
 		"",
 		"Misconceptions observed:",
 		brief.misconceptions.length ? brief.misconceptions.map((m) => `  - ${m.nodeId}: ${m.text}`).join("\n") : "  (none)",

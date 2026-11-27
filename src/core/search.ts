@@ -62,3 +62,14 @@ export interface SearchStatus {
 	/** The one-line reason for the state (status text for the UI). */
 	reason: string;
 }
+
+/** Pedagogy v2 source curation (owner, 2026-11-27: Exa only). Unlike
+ *  SearchHit, the highlights stay separate — they are what the teacher is
+ *  grounded in. `search` throws on failure; the curation tool reports it. */
+export interface CurationHit {
+	title: string;
+	url: string;
+	highlights: string[];
+}
+
+export type CurationSearch = (query: string, count: number) => Promise<CurationHit[]>;
